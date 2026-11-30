@@ -53,6 +53,10 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol;
       ok('Exit goes back to the home: the game is taken away and the tiles are there again', back.game === false && back.tiles === true && back.frames === 0 && back.on === true, JSON.stringify(back));
     }
   } else {
+    // the hand finder's stand-in (VR-Portal's own, when its checkout is beside this one): window.__fake says what it sees
+    const FAKE = path.join(PORTAL, 'tests', 'fake-hands-v2.mjs'), hasFake = fs.existsSync(FAKE);
+    if (hasFake) await page.route('**/vision_bundle.mjs*', (r) => r.fulfill({ path: FAKE, contentType: 'text/javascript' }));
+    await page.addInitScript(() => { window.__fake = { on: false, pinch: false }; });
     await page.goto(at + '/game/?stereo=1', { waitUntil: 'load' });
     await page.waitForFunction(() => window.__zombie, null, { timeout: 15000 });
     const pre = await Z(() => ({ ver: document.getElementById('ver').textContent, engine: VRE.version, setup: !document.getElementById('setup').hidden, go: !document.getElementById('go').disabled }));
@@ -87,11 +91,50 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol;
     await page.screenshot({ path: path.join(OUT, 'over.png') });
     const again = await Z(async () => { const G = window.__zombie, S = G.S, wait = (ms) => new Promise((r) => setTimeout(r, ms)); G.look(120, 0); await wait(2600); const away = S.phase; G.look(10, 0); await wait(3200); return { away, phase: S.phase, wave: S.wave, score: S.score, health: S.health, panel: G.panel.visible }; });
     ok('looking away leaves the board up; looking at it for two seconds plays again from wave 1', again.away === 'over' && again.phase === 'play' && again.wave === 1 && again.score === 0 && again.health === 100 && !again.panel, JSON.stringify(again));
+    // the island: a zombie starts out in the sea, under the water, where it cannot be hit, and wades up onto the sand
+    const sea = await Z(async () => { const G = window.__zombie, S = G.S, wait = (ms) => new Promise((r) => setTimeout(r, ms)); document.getElementById('holdFire').checked = false; G.clearField(); S.spawned = 99; S.goal = 99;
+      const z = G.spawnAt(0, 20), top0 = z.position.y + G.TALL, under = { top: +top0.toFixed(2), sea: G.SEA_Y, out: z.userData.out }; z.userData.speed = 0;
+      const r0 = G.rings.filter((m) => m.visible).length; z.userData.speed = 5; await wait(700); z.userData.speed = 0; await wait(100); const d = Math.hypot(z.position.x, z.position.z), top1 = z.position.y + G.TALL, rings = G.rings.filter((m) => m.visible).length - r0;
+      /* (now it stands in the water, head and shoulders out: a shot at its legs, under the surface, is a miss; a shot at its head is a hit) */
+      const deg = (y) => Math.atan2(y, d) * 57.3, feet = z.position.y; G.look(Math.atan2(0.16, d) * 57.3, deg(feet + 0.3)); await wait(250); const legs = G.fire(); /* (at one leg: straight ahead would pass between the two) */ G.look(0, deg(feet + G.TALL - 0.22)); await wait(250); const head = G.fire(); G.clearField();
+      return { under, top1: +top1.toFixed(2), rings, d: +d.toFixed(1), wading: feet + 0.3 < G.SEA_Y && top1 > G.SEA_Y, legs, head, land: G.groundAt(5) === G.groundAt(0) && G.groundAt(0) > G.SEA_Y, shoreDrop: G.groundAt(G.SHORE) < G.groundAt(G.ISLE) }; });
+    ok('you stand on an island: a zombie starts out in the sea with its head under the water, and rises through the surface as it wades in, leaving a ring on the water; a shot at the part of it still under the water is a miss, a shot at its head is a hit', sea.under.top < sea.under.sea && sea.under.out === false && sea.top1 > sea.under.sea && sea.rings >= 1 && sea.wading && sea.legs === false && sea.head === true && sea.land && sea.shoreDrop, JSON.stringify(sea));
+    if (!hasFake) ok('the hand checks need the VR-Portal checkout beside this one, as ../vr-portal (its stand-in hand)', false, FAKE);
+    else {
+      // which way a gun points, in the room: degrees right of straight ahead
+      const gun1 = await Z(async () => { const G = window.__zombie, S = G.S, wait = (ms) => new Promise((r) => setTimeout(r, ms)); G.look(0, 0); await wait(200);
+        const before = { live: G.guns.filter((g) => g.live).length, shown: G.guns.filter((g) => g.g.visible).length, on: S.gunsOn, cross: G.cross.children[0].material.opacity };
+        window.__fake.on = true; await wait(1500); const live = G.guns.filter((g) => g.live), gun = live[0]; if (!gun) return { before, live: 0 }; /* (long enough for the hand finder to settle on the hand) */
+        const local = [+gun.dir.x.toFixed(3), +gun.dir.y.toFixed(3)]; G.look(0, -1.8 - Math.asin(gun.dir.y) * 57.3); await wait(300); /* (the head tipped so that this gun's line of aim runs just below level) */
+        const w = gun.dir.clone().transformDirection(G.camera.matrixWorld), yaw = Math.atan2(w.x, -w.z) * 57.3; const z = G.spawnAt(yaw, 8); z.userData.speed = 0; await wait(100);
+        const on = !!G.aimedGun(gun), mid = !!G.aimed(), s0 = S.shots, h0 = S.hits; await wait(500); const idle = S.shots - s0; /* (hold-to-fire is off: nothing fires by itself) */
+        window.__fake.pinch = true; await wait(500); const one = { shots: S.shots - s0, hits: S.hits - h0, gun: gun.shots, hp: z.userData.health }; await wait(600); const held = S.shots - s0; /* (a pinch held is one shot, not a stream) */
+        window.__fake.pinch = false; await wait(400); window.__fake.pinch = true; await wait(500); window.__fake.pinch = false;
+        return { before, live: live.length, local, yaw: +yaw.toFixed(1), shown: gun.g.visible && gun.x.visible && gun.g.parent === G.camera, cross: G.cross.children[0].material.opacity, on, mid, idle, one, held, two: S.shots - s0, stopped: G.zombies.indexOf(z) < 0 }; });
+      ok('with no hand in view there is no gun; a hand held out becomes a gun with its own crosshair, off to the side where the hand is, and the middle crosshair steps back', gun1.before.on === true && gun1.before.live === 0 && gun1.before.shown === 0 && gun1.before.cross === 1 && gun1.live === 1 && gun1.shown && gun1.cross < 0.5 && Math.hypot(gun1.local[0], gun1.local[1]) > 0.05, JSON.stringify(gun1));
+      ok('the gun aims where the hand is, not where the head looks: a pinch fires it once and hits the zombie it points at, a held pinch does not fire again, and a second pinch stops the zombie', gun1.on && !gun1.mid && gun1.idle === 0 && gun1.one.shots === 1 && gun1.one.hits === 1 && gun1.one.gun === 1 && gun1.one.hp === 1 && gun1.held === 1 && gun1.two === 2 && gun1.stopped, JSON.stringify(gun1));
+      const gun2 = await Z(async () => { const G = window.__zombie, S = G.S, wait = (ms) => new Promise((r) => setTimeout(r, ms)); window.__fake.on = false; await wait(600); Object.assign(window.__fake, { on: true, two: true, ox: 0.15, oy: -0.1, dx: -0.3 }); await wait(1500); /* (the stand-in's second hand is the one further left) */
+        const live = G.guns.filter((g) => g.live); if (live.length < 2) return { live: live.length };
+        const yawOf = (g) => { const w = g.dir.clone().transformDirection(G.camera.matrixWorld); return Math.atan2(w.x, -w.z) * 57.3; }, a = G.guns[0], b = G.guns[1], other = a.c.u < b.c.u ? a : b, first = other === a ? b : a;
+        G.look(0, -1.8 - Math.asin(other.dir.y) * 57.3); await wait(300); const z = G.spawnAt(yawOf(other), 8); z.userData.speed = 0; await wait(100); const f0 = first.shots, o0 = other.shots, k0 = S.kills;
+        window.__fake.pinch2 = true; await wait(500); const after = { first: first.shots - f0, other: other.shots - o0, hp: z.userData.health }; window.__fake.pinch2 = false; await wait(300);
+        document.getElementById('holdFire').checked = true; await wait(1200); document.getElementById('holdFire').checked = false; /* (the second gun's crosshair is resting on the zombie: it finishes it by itself) */
+        const out = { live: 2, apart: +Math.abs(yawOf(a) - yawOf(b)).toFixed(1), after, heldShots: other.shots - o0, firstShots: first.shots - f0, stopped: S.kills - k0, ring: other.hold.visible };
+        window.__fake.on = false; window.__fake.two = false; await wait(700); window.__fake.ox = window.__fake.oy = 0; out.gone = G.guns.filter((g) => g.live || g.g.visible).length; out.cross = G.cross.children[0].material.opacity; return out; });
+      ok('two hands held out are two guns, each aimed by its own hand: the second hand\'s pinch fires the second gun only, a gun\'s crosshair held on a zombie fires it by itself, and with the hands taken away the guns are put away and the middle crosshair comes back', gun2.live === 2 && gun2.apart > 5 && gun2.after.first === 0 && gun2.after.other === 1 && gun2.after.hp === 1 && gun2.heldShots === 2 && gun2.firstShots === 0 && gun2.stopped === 1 && gun2.gone === 0 && gun2.cross === 1, JSON.stringify(gun2));
+      await Z(() => { Object.assign(window.__fake, { on: true, two: true, dx: -0.3, ox: 0.15, oy: -0.1 }); window.__zombie.look(0, 0); window.__zombie.spawnAt(-8, 5).userData.speed = 0; window.__zombie.spawnAt(9, 8).userData.speed = 0; window.__zombie.spawnAt(-22, 17.6).userData.speed = 0; }); await wait(700); await page.screenshot({ path: path.join(OUT, 'akimbo.png') }); await Z(() => { Object.assign(window.__fake, { on: false, two: false, ox: 0, oy: 0 }); window.__zombie.clearField(); }); await wait(500);
+    }
     const loops = await Z(async () => { const G = window.__zombie, wait = (ms) => new Promise((r) => setTimeout(r, ms)), R = () => G.camera.parent && window.__frames; let n = 0; const count = () => { n++; if (G.S.on) requestAnimationFrame(count); };
       document.getElementById('leave').click(); await wait(200); const out = { setup: !document.getElementById('setup').hidden, on: G.S.on, list: document.getElementById('rounds').textContent.split('\n')[0] };
       document.getElementById('go').click(); await wait(600); document.getElementById('leave').click(); await wait(100); document.getElementById('go').click(); await wait(600);
       const z0 = G.S.spawned, t0 = performance.now(); G.S.nextSpawn = 0; await wait(1200); out.again = { on: G.S.on, phase: G.S.phase, spawnedIn1200: G.S.spawned - z0 }; return out; });
     ok('Exit goes back to the start page, which lists the round and the best score; Start, Exit and Start again leaves one game running, not two', loops.setup && loops.on === false && /^Best: \d+/.test(loops.list) && loops.again.on && loops.again.phase === 'play' && loops.again.spawnedIn1200 <= 2, JSON.stringify(loops));
+  }
+  if (!INSIDE && fs.existsSync(path.join(PORTAL, 'tests', 'fake-hands-v2.mjs'))) {
+    const plain = await Z(async () => { const G = window.__zombie, S = G.S, wait = (ms) => new Promise((r) => setTimeout(r, ms)); document.getElementById('leave').click(); await wait(200); document.getElementById('handGuns').checked = false; document.getElementById('holdFire').checked = false; document.getElementById('go').click(); await wait(800);
+      G.clearField(); S.spawned = 99; S.goal = 99; const z = G.spawnAt(15, 8); z.userData.speed = 0; G.look(15, -1.8); window.__fake.on = true; await wait(700); const s0 = S.shots, h0 = S.hits, guns = G.guns.filter((g) => g.live || g.g.visible).length;
+      window.__fake.pinch = true; await wait(500); window.__fake.pinch = false; window.__fake.on = false; const out = { gunsOn: S.gunsOn, pinchOn: S.pinchOn, guns, shots: S.shots - s0, hits: S.hits - h0 }; document.getElementById('handGuns').checked = true; return out; });
+    ok('with "Your hands are guns" off there are no guns: the head aims, and a pinch fires where you are looking', plain.gunsOn === false && plain.pinchOn === true && plain.guns === 0 && plain.shots === 1 && plain.hits === 1, JSON.stringify(plain));
   }
   ok('no error on the page', errs.length === 0, errs.join(' | '));
   await browser.close(); server.close();

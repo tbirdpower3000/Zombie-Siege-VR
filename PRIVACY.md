@@ -8,9 +8,17 @@ server of its own. This page says what the game uses, what it keeps, and which o
 
 ## Summary
 
-- The game does not use the camera or the microphone.
+- With "Use your hands" on, the phone's rear camera is used to find your hands. The picture is processed on your
+  phone and is never sent, recorded or saved. With it off, the camera is not used. The microphone is never used.
 - A few results and settings are kept in your browser on your phone, and nowhere else.
 - Nothing is shared unless you copy it yourself.
+
+## Camera
+
+With "Use your hands" switched on, and with your permission, the page uses the phone's rear camera. A hand-tracking
+library (Google MediaPipe) runs inside your browser to find your hands, so that each can aim a gun and a pinch can
+fire it. Each picture is examined on the phone and then discarded. No picture or video is sent, recorded or saved.
+Leaving the game switches the camera off.
 
 ## Motion sensors
 
@@ -21,8 +29,9 @@ the view and are not saved.
 
 After each round a short record is saved in your browser's local storage (`zombieVRRounds`, at most 200 rounds): the
 time, the game's version, waves cleared, score, zombies stopped, shots and hits, how long the round lasted, the
-frame rate, the screen size, and whether it was played inside the VR Portal home. Your two choices on the start page
-(hold to fire, sound) and the lens fitting are saved too.
+frame rate, the screen size, whether it was played inside the VR Portal home, whether hands were used, how often a
+hand or both hands were found, and how many pinches and shots each hand made. Your choices on the start page (hold
+to fire, use your hands, hands as guns, sound) and the lens fitting are saved too.
 
 These stay in that browser. **Clear** on the start page deletes the rounds. **Copy results** puts them on your
 clipboard only when you press it.
@@ -35,15 +44,17 @@ Loading the page fetches files from these services, which see your IP address as
 |---|---|
 | GitHub Pages | The game itself and the shared VR engine |
 | cdnjs (Cloudflare) | The three.js graphics library |
+| jsDelivr | The MediaPipe hand-tracking library, when "Use your hands" is on |
+| Google Cloud Storage | The MediaPipe hand-tracking model, when "Use your hands" is on |
 
 The game sets no cookies.
 
 ## Opened from the VR Portal home screen
 
 When the game is opened from the [VR Portal](https://github.com/tbirdpower3000/VR-Portal) home screen it runs inside
-that page. The home screen uses the phone's camera for its own purposes and has its own
-[privacy policy](https://github.com/tbirdpower3000/VR-Portal/blob/main/PRIVACY.md); this game does not read the
-camera's picture there either.
+that page. With "Use your hands" on, the game uses the camera the home screen has already opened, under the same
+rule: the picture stays on the phone. The home screen has its own
+[privacy policy](https://github.com/tbirdpower3000/VR-Portal/blob/main/PRIVACY.md).
 
 ## Children
 

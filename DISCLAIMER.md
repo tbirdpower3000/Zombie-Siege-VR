@@ -26,4 +26,5 @@ Product names belong to their owners.
 
 ## Privacy
 
-The game uses no camera and sends nothing anywhere. See [PRIVACY.md](PRIVACY.md).
+With "Use your hands" on, the game uses the phone's rear camera to find your hands; the picture stays on the phone.
+Nothing is sent anywhere. Keep your arms clear of people and things around you. See [PRIVACY.md](PRIVACY.md).
