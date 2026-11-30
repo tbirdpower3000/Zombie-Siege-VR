@@ -6,7 +6,7 @@ description: Run, drive, test and screenshot Zombie Siege VR (the Cardboard VR g
 # Run Zombie Siege VR
 
 ```bash
-node .claude/skills/run-zombie-siege/driver.cjs [--out DIR]     # plays the game through its rules: 19 checks, three pictures (the hand checks need ../vr-portal)
+node .claude/skills/run-zombie-siege/driver.cjs [--out DIR]     # plays the game through its rules: 20 checks, three pictures (the hand checks need ../vr-portal)
 node .claude/skills/run-zombie-siege/driver.cjs --inside        # from the VR Portal home's tile; needs ../vr-portal
 ```
 

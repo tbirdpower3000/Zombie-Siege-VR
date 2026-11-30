@@ -42,6 +42,7 @@
     <label class="opt"><input type="checkbox" id="holdFire" checked /><span><b>Hold your aim to fire</b><br /><span class="muted">Keep the crosshair on a zombie for a moment and it fires by itself. The viewer's button (a tap on the screen) always fires too.</span></span></label>
     <label class="opt"><input type="checkbox" id="pinchFire" checked /><span><b>Use your hands</b><br /><span class="muted">Hold a hand out in front of the viewer and touch thumb to index finger: each pinch is a shot. Uses the phone's rear camera, which the viewer must leave uncovered.</span></span></label>
     <label class="opt"><input type="checkbox" id="handGuns" checked /><span><b>Your hand is a gun</b><br /><span class="muted">A hand held out in view becomes a gun with its own crosshair, aimed by moving that hand. With this off, a pinch fires where you are looking.</span></span></label>
+    <label class="opt"><input type="checkbox" id="bothHands" /><span><b>Both hands: two guns</b><br /><span class="muted">A gun for each hand, each aimed by its own hand and fired by its own pinch. A thing to try: following two hands is more work for the phone.</span></span></label>
     <label class="opt"><input type="checkbox" id="sound" checked /><span><b>Sound</b><br /><span class="muted">On an iPhone the ring switch must be on.</span></span></label>
     <label class="opt"><input type="checkbox" id="lensOn" checked /><span><b>Fit the picture to the lenses</b><br /><span class="muted">Shapes and places each eye's picture for a Google Cardboard (2015) viewer.</span></span></label>
     <label class="opt" for="lensSize"><span style="flex:1"><b>Picture size</b> <output id="lensSizeO">100%</output><br /><input type="range" id="lensSize" min="80" max="125" step="1" value="100" style="width:100%" /><br /><span class="muted">Leave at 100% unless the picture looks too large or too small in the viewer.</span></span></label>
@@ -71,7 +72,7 @@
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
-  const VERSION = '1.2.3';
+  const VERSION = '1.3.0';
   $('ver').textContent = 'v' + VERSION;
   const say = (t) => { $('status').textContent = t; };
   // the shared VR engine (the VR-Portal repository) must have loaded; without it nothing below can run
@@ -247,8 +248,8 @@
   // the hand's own size, closing below 0.3 and opening above 0.48, and a change must be seen twice running: the same
   // rule as the home's.
   const { startCamera } = VRE.camera({ vid, plainKey: 'zombieVRPlainCam', info: { set cam(v) { S.cam = v; }, set camFps(v) {}, set camWide(v) {}, set camLens(v) {} }, lens: VRE.lensChoice() });
-  const AKIMBO = false; /* (a gun for each hand, two at once: built and checked in 1.2.0, switched off by the owner for now. One hand, one gun.) */
-  const hands = VRE.hands({ vid, MP, count: AKIMBO ? 2 : 1 }), handSys = hands.handSys; /* (followed the way Fruit Slicer follows its blades) */
+  let AKIMBO = false; /* (a gun for each hand, two at once: "Both hands" on the start page, off unless chosen. One hand, one gun otherwise.) */
+  const hands1 = VRE.hands({ vid, MP }); let hands2 = null, hands = hands1, handSys = hands.handSys; /* (the one-hand finder, and the two-hand one, made when first asked for; followed the way Fruit Slicer follows its blades) */
   const d3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
   const pin = { on: false, n: 0, ratio: 1 };
   // one sighting of the hand's 21 points (or none): says whether this sighting made a new pinch
@@ -269,7 +270,8 @@
   // stay low and near the body. Each gun has its own crosshair, fires on its own hand's pinch, and fires by itself
   // when its crosshair is held on a zombie. Both guns draw on the one magazine.
   const TRACKS = !!VRE.handTracks; /* (engine 1.18.0: each hand followed and known as left or right by its arm and the hand finder's label, not only by its side of the picture. An older copy of the engine, still held by the phone, has only the cursors.) */
-  const cursors = TRACKS ? VRE.handTracks() : VRE.handCursors({ point: 9 });
+  const cursors = TRACKS ? VRE.handTracks({ learn: true, learned: store.get('vrHandLearn', null) }) : VRE.handCursors({ point: 9 }); /* (engine 1.19.0: the tracks grade themselves, and start from what was learnt before, here or in the VR Portal home) */
+  const keepLearnt = () => { if (TRACKS && cursors.learned && cursors.looks) { try { store.set('vrHandLearn', cursors.learned()); } catch (e) {} } };
   const AIM_HALF = 0.62, AIM_GAIN = 1.3; /* (half the camera picture's long side, as a slope: about 32 degrees; and how much further the gun swings than the hand) */
   const AIM_LEVEL = 0.64, AIM_MAX = Math.tan(21 * D); /* (a hand this far down the camera's picture aims level, so the arms can hang low; and a gun never points further than 21 degrees from the middle of the view, where the lenses would hide it) */
   const gunPaint = { metal: new THREE.MeshLambertMaterial({ color: 0x5c6670, map: pix(0.5) }), grip: new THREE.MeshLambertMaterial({ color: 0x86603a, map: pix(0.5) }), flash: new THREE.MeshBasicMaterial({ color: 0xffd98a, depthTest: false, transparent: true }) };
@@ -392,14 +394,14 @@
     S.phase = 'over'; S.endAt = now; note.visible = false; hud.visible = false; setHold(0);
     while (zombies.length) removeZombie(zombies[0]);
     const cleared = S.wave - 1, all = store.get('zombieVRRounds', []), best = all.reduce((m, r) => Math.max(m, r.score || 0), 0);
-    all.push({ t: new Date().toISOString().slice(0, 16), ver: VERSION, waves: cleared, score: S.score, kills: S.kills, shots: S.shots, hits: S.hits, secs: Math.round((now - S.t0) / 1000), fps: perf.ft ? Math.round(1000 / perf.ft) : 0, screen: innerWidth + 'x' + innerHeight, inside: !!VRE.host, pinch: S.pinchOn, guns: S.gunsOn, bothPct: S.handLooks ? Math.round((100 * S.handBoth) / S.handLooks) : 0, gunShots: [guns[0].shots, guns[1].shots], hand: S.handWas, tracks: TRACKS, handedOver: TRACKS ? cursors.swaps - S.swaps0 : 0, handPct: S.handLooks ? Math.round((100 * S.handFound) / S.handLooks) : 0, pinches: S.pinches });
+    all.push({ t: new Date().toISOString().slice(0, 16), ver: VERSION, waves: cleared, score: S.score, kills: S.kills, shots: S.shots, hits: S.hits, secs: Math.round((now - S.t0) / 1000), fps: perf.ft ? Math.round(1000 / perf.ft) : 0, screen: innerWidth + 'x' + innerHeight, inside: !!VRE.host, pinch: S.pinchOn, guns: S.gunsOn, bothPct: S.handLooks ? Math.round((100 * S.handBoth) / S.handLooks) : 0, gunShots: [guns[0].shots, guns[1].shots], hand: S.handWas, both: AKIMBO, trackGrade: TRACKS && cursors.grade ? cursors.grade().score : null, tracks: TRACKS, handedOver: TRACKS ? cursors.swaps - S.swaps0 : 0, handPct: S.handLooks ? Math.round((100 * S.handFound) / S.handLooks) : 0, pinches: S.pinches });
     store.set('zombieVRRounds', all.slice(-200));
     VRE.drawText(panel, [S.score > best && all.length > 1 ? 'New best!' : 'Overrun', 'Waves cleared: ' + cleared + '   Score: ' + S.score, 'Zombies stopped: ' + S.kills + '   Hits: ' + (S.shots ? Math.round((100 * S.hits) / S.shots) : 0) + '%', 'Look here, or fire, to play again']);
     // the board stands where you are looking now, level, so nobody has to hunt for it
     { const f = new THREE.Vector3(); camera.getWorldDirection(f); const yaw = Math.atan2(f.x, -f.z); panel.position.set(Math.sin(yaw) * BOARD, 0.1, -Math.cos(yaw) * BOARD); panel.lookAt(0, 0.1, 0); }
     panel.visible = true; S.aimSince = 0;
     tone('sine', 220, 110, 0.5, 0.12);
-    drawRounds();
+    drawRounds(); keepLearnt();
   }
 
   // ---------- every picture ----------
@@ -462,7 +464,7 @@
   async function start() {
     if (S.on) return;
     snd.on = $('sound').checked;
-    store.set('zombieVRHold', $('holdFire').checked); store.set('zombieVRSound', $('sound').checked); store.set('zombieVRPinch', $('pinchFire').checked); store.set('zombieVRGuns', $('handGuns').checked);
+    store.set('zombieVRHold', $('holdFire').checked); store.set('zombieVRSound', $('sound').checked); store.set('zombieVRPinch', $('pinchFire').checked); store.set('zombieVRGuns', $('handGuns').checked); store.set('zombieVRBoth', $('bothHands').checked);
     say('Starting…');
     sound.wake();
     // motion: an iPhone asks once, and only from a button press
@@ -472,6 +474,9 @@
     if (S.pinchOn && !S.stream) { try { S.stream = await startCamera(); } catch (e) { S.stream = null; S.pinchOn = false; S.why = 'No camera (' + ((e && e.name) || 'error') + '): fire by holding your aim or with the button.'; } }
     if (S.pinchOn && !hands.lm) { say('Loading the hand tracker…'); try { await hands.loadHands(); } catch (e) { S.pinchOn = false; S.why = 'The hand tracker could not be loaded: fire by holding your aim or with the button.'; } }
     S.gunsOn = S.pinchOn && $('handGuns').checked;
+    AKIMBO = S.gunsOn && $('bothHands').checked;
+    if (AKIMBO) { try { hands2 = hands2 || VRE.hands({ vid, MP, count: 2 }); if (!hands2.lm) { say('Loading the hand tracker…'); await hands2.loadHands(); } hands = hands2; } catch (e) { AKIMBO = false; hands = hands1; S.why = 'Both hands could not be followed: one gun.'; } } else hands = hands1;
+    handSys = hands.handSys; lastVT = -1; say(S.why);
     say(S.why);
     $('setup').hidden = true; $('vr').hidden = false; $('mid').hidden = !STEREO;
     S.on = true;
@@ -483,7 +488,7 @@
     if (VRE.host && VRE.host.ready) VRE.host.ready(); // running inside the VR Portal home: tell it the game is on, so it can step back
   }
   function stop() {
-    S.on = false; S.phase = 'idle';
+    S.on = false; S.phase = 'idle'; keepLearnt();
     $('vr').hidden = true; $('turn').hidden = true; $('setup').hidden = false;
     // a camera lent by the home is the home's to switch off, never this page's
     if (S.stream) { if (!LENT) { S.stream.getTracks().forEach((t) => t.stop()); vid.srcObject = null; } S.stream = null; }
@@ -492,7 +497,7 @@
     wake = null;
     drawRounds();
   }
-  $('pinchFire').checked = store.get('zombieVRPinch', true) !== false; $('handGuns').checked = store.get('zombieVRGuns', true) !== false;
+  $('pinchFire').checked = store.get('zombieVRPinch', true) !== false; $('handGuns').checked = store.get('zombieVRGuns', true) !== false; $('bothHands').checked = store.get('zombieVRBoth', false) === true;
   $('holdFire').checked = store.get('zombieVRHold', true) !== false; $('sound').checked = store.get('zombieVRSound', true) !== false;
   $('go').onclick = start;
   // Opened from the VR Portal home (inside it, or on this page with ?from=home): straight into the game. The engine
@@ -517,7 +522,7 @@
   drawRounds();
 
   // for checks: read the state, point the head, place a zombie, fire
-  window.__zombie = { TRACKS, armSide, AKIMBO, TALL, guns, cursors, aimedGun, pin, pinchFeed, hands, handSys, groundAt, SEA_Y, ISLE, SHORE, rings, clearField() { while (zombies.length) removeZombie(zombies[0]); }, VERSION, S, STEREO, camera, lens, perf, snd, zombies, hud, note, panel, cross, holdRing, ARC, REACH, MAG, spawnAt, fire, press, reload, aimed, newRound, look(rightDeg, upDeg) { head.test.look(-rightDeg, upDeg); } /* (degrees to the right of straight ahead, and above level: the same way round as spawnAt) */ };
+  window.__zombie = { get AKIMBO() { return AKIMBO; }, get hands() { return hands; }, get handSys() { return handSys; }, TRACKS, armSide, TALL, guns, cursors, aimedGun, pin, pinchFeed, groundAt, SEA_Y, ISLE, SHORE, rings, clearField() { while (zombies.length) removeZombie(zombies[0]); }, VERSION, S, STEREO, camera, lens, perf, snd, zombies, hud, note, panel, cross, holdRing, ARC, REACH, MAG, spawnAt, fire, press, reload, aimed, newRound, look(rightDeg, upDeg) { head.test.look(-rightDeg, upDeg); } /* (degrees to the right of straight ahead, and above level: the same way round as spawnAt) */ };
 })();
 </script>
 </body>

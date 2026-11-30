@@ -11,7 +11,7 @@ Nothing to install and no account. The game is built on the shared [VR Portal en
 without leaving the viewer. The camera is used only to find your hands, on the phone, and only if you leave "Use
 your hands" on.
 
-> **Status:** version 1.2.3. Checked in a desktop browser; not yet confirmed on a phone in a viewer.
+> **Status:** version 1.3.0. Checked in a desktop browser; not yet confirmed on a phone in a viewer.
 
 ## Play
 
@@ -22,7 +22,8 @@ the phone sideways and put it in the viewer.
 - **Your hand as a gun:** with "Use your hands" and "Your hand is a gun" on, hold a hand out in front of the viewer
   and a gun appears for it, with its own crosshair, aimed by moving that hand. Touch thumb to index finger to fire;
   the gun's crosshair held on a zombie fires by itself too. With "Your hand is a gun" off, a pinch fires where you
-  are looking.
+  are looking. **Both hands: two guns** on the start page gives each hand a gun of its own; it is off unless you
+  choose it.
 - **Fire** by keeping the crosshair on a zombie for a moment (a ring fills, then it fires), or with the viewer's
   button, which is a tap on the screen. "Hold your aim to fire" can be switched off on the start page.
 - **Zombies** start out in the sea, under the water, and wade up the beach from in front, within about sixty degrees
@@ -36,6 +37,9 @@ the phone sideways and put it in the viewer.
 
 ## Versions
 
+- **1.3.0** (30 Nov 2026): "Both hands: two guns" on the start page, to try a gun for each hand; off unless chosen.
+  The hand tracking now grades its own guesses and learns from them (how best to follow a moving hand, and how far
+  each clue to right or left can be trusted); what it learns is kept on the phone. 20 checks.
 - **1.2.3** (30 Nov 2026): the hand is followed by the shared engine's new hand tracks, which keep hold of it from
   one look to the next and decide whether it is the right or the left from the lean of the arm and the hand
   tracker's own label, not only from which side of the picture it is on. Each round's record says which hand held

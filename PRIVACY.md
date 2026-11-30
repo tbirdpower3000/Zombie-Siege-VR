@@ -31,7 +31,11 @@ After each round a short record is saved in your browser's local storage (`zombi
 time, the game's version, waves cleared, score, zombies stopped, shots and hits, how long the round lasted, the
 frame rate, the screen size, whether it was played inside the VR Portal home, whether hands were used, how often a
 hand or both hands were found, and how many pinches and shots each hand made. Your choices on the start page (hold
-to fire, use your hands, hand as a gun, sound) and the lens fitting are saved too.
+to fire, use your hands, hand as a gun, both hands, sound) and the lens fitting are saved too.
+
+The hand tracking also keeps a few figures about its own accuracy (`vrHandLearn`: how well its guesses of where a
+hand would be turned out, and how often each clue to right or left was correct). They contain no picture and nothing
+about you.
 
 These stay in that browser. **Clear** on the start page deletes the rounds. **Copy results** puts them on your
 clipboard only when you press it.
