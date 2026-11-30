@@ -1,0 +1,101 @@
+#!/usr/bin/env node
+// Starts Zombie Siege VR in headless Chromium, plays through its rules, takes pictures, and checks each thing.
+// Usage, from the repo root:   node .claude/skills/run-zombie-siege/driver.cjs [--out DIR] [--inside]
+// It serves the repository itself. The shared engine is taken from ../vr-portal when that checkout sits beside this
+// one (so a change to the engine is tried against the game before it goes live), else from the site.
+// --inside: plays the game from the VR Portal home's own tile (needs ../vr-portal), to check it starts inside the home
+// and that Exit goes back. Prints one line a check and a summary; exits 1 if any check fails or the page had an error.
+const http = require('http'), fs = require('fs'), path = require('path'), os = require('os'), { execSync } = require('child_process');
+const { chromium } = require('playwright');
+const arg = (name, dflt) => { const i = process.argv.indexOf('--' + name); return i > 0 ? process.argv[i + 1] : dflt; };
+const ROOT = process.cwd(), OUT = path.resolve(arg('out', path.join(os.tmpdir(), 'vr-run-zombie'))), INSIDE = process.argv.includes('--inside');
+const PORTAL = path.join(ROOT, '..', 'vr-portal'), ENGINE = path.join(PORTAL, 'v1', 'vr-engine.js');
+if (!fs.existsSync(path.join(ROOT, 'index.html'))) { console.error('Run this from the repo root (index.html not found in ' + ROOT + ')'); process.exit(2); }
+function threeJs() { const dir = path.join(os.tmpdir(), 'vr-run-three'), file = path.join(dir, 'package/build/three.min.js'); if (!fs.existsSync(file)) { fs.mkdirSync(dir, { recursive: true }); execSync('npm pack three@0.128.0 --silent && tar xzf three-0.128.0.tgz', { cwd: dir, stdio: 'ignore' }); } return file; }
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.woff2': 'font/woff2', '.stl': 'model/stl' };
+// one server for both checkouts: /game/ is this repository, /portal/ is ../vr-portal
+const server = http.createServer((req, res) => { let p = decodeURIComponent(req.url.split('?')[0]); if (p.endsWith('/')) p += 'index.html'; const base = p.startsWith('/portal/') ? PORTAL : ROOT, f = path.join(base, p.replace(/^\/(portal|game)\//, '/')); if (!f.startsWith(base) || !fs.existsSync(f)) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res); });
+const results = []; const ok = (name, pass, got) => { results.push(!!pass); console.log((pass ? '  ok   ' : '  FAIL ') + name + (pass || got == null ? '' : '  (got ' + got + ')')); };
+const near = (a, b, tol) => Math.abs(a - b) <= tol;
+
+(async () => {
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const at = 'http://127.0.0.1:' + server.address().port; fs.mkdirSync(OUT, { recursive: true });
+  const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+  const ctx = await browser.newContext({ viewport: { width: 852, height: 393 }, deviceScaleFactor: 2, permissions: ['camera'] }), page = await ctx.newPage(), errs = [];
+  page.on('pageerror', (e) => errs.push(e.message));
+  await page.route('**/three.min.js', (r) => r.fulfill({ path: threeJs(), contentType: 'text/javascript' }));
+  if (fs.existsSync(ENGINE)) await page.route('**/VR-Portal/v1/vr-engine.js', (r) => r.fulfill({ path: ENGINE, contentType: 'text/javascript' }));
+  await page.addInitScript(() => { try { delete DeviceOrientationEvent.requestPermission; } catch (e) {} });
+  const Z = (fn, a) => page.evaluate(fn, a), wait = (ms) => page.waitForTimeout(ms);
+
+  if (INSIDE) {
+    if (!fs.existsSync(path.join(PORTAL, 'home.html'))) { console.error('--inside needs the VR-Portal checkout beside this one, as ../vr-portal'); process.exit(2); }
+    await page.route('**/vision_bundle.mjs*', (r) => r.fulfill({ path: path.join(PORTAL, 'tests', 'fake-hands-v2.mjs'), contentType: 'text/javascript' }));
+    await page.route('**/Zombie-Siege-VR/**', (r) => { const u = new URL(r.request().url()); let p = u.pathname.replace(/^.*\/Zombie-Siege-VR\//, '/'); if (p.endsWith('/')) p += 'index.html'; const f = path.join(ROOT, p); return fs.existsSync(f) ? r.fulfill({ path: f, contentType: TYPES[path.extname(f)] || 'text/plain' }) : r.fulfill({ status: 404, body: '' }); });
+    await page.addInitScript(() => { window.__fake = { on: false, pinch: false }; });
+    await page.goto(at + '/portal/home.html?stereo=1', { waitUntil: 'load' });
+    await page.waitForFunction(() => document.getElementById('go') && window.VRE && window.__home && window.__home.home, null, { timeout: 20000 });
+    await page.click('#go'); await page.waitForFunction(() => window.__home.sh.S.on && !window.__home.sh.S.counting, null, { timeout: 20000 }); await wait(500);
+    const tile = await Z(() => { const K = window.__home, ic = K.home.icons.find((i) => /Zombie/.test(i.app.name)); if (!ic) return 'no tile'; ic.target.on.select(); return ic.app.inside === true ? 'inside' : 'not marked inside'; }); await wait(500);
+    ok('the home has a Zombie Siege tile, marked as a game that runs inside it', tile === 'inside', tile);
+    const card = await Z(() => { const w = window.__home.wins.get('card'); if (!w) return 'no card'; const sp = w.spec.spots.find((x) => /^Open/.test(typeof x.label === 'function' ? x.label() : x.label || '')); if (!sp) return 'no Open'; sp.select(); return 'opened'; });
+    ok('its card has an Open button', card === 'opened', card);
+    const frame = await (async () => { for (let k = 0; k < 60; k++) { const f = page.frames().find((x) => /Zombie-Siege-VR/.test(x.url())); if (f && await f.evaluate(() => !!(window.__zombie && window.__zombie.S.on)).catch(() => false)) return f; await wait(250); } return null; })();
+    ok('opened from the home, the game starts by itself inside it, with no start page and nothing asked', !!frame);
+    if (frame) {
+      const st = await frame.evaluate(() => ({ phase: window.__zombie.S.phase, host: !!VRE.host, setup: document.getElementById('setup').hidden, inside: true }));
+      const hm = await Z(() => ({ game: !!window.__home.sh.S.game, tiles: window.__home.home.shown }));
+      ok('it is being played on the home\'s own picture: the home has stepped back and knows a game is on', st.phase === 'play' && st.host && st.setup && hm.game === true, JSON.stringify([st, hm]));
+      await wait(600); await page.screenshot({ path: path.join(OUT, 'inside-home.png') });
+      await frame.evaluate(() => document.getElementById('leave').click()).catch(() => {}); await wait(1500);
+      const back = await Z(() => ({ game: !!window.__home.sh.S.game, tiles: window.__home.home.shown, frames: document.querySelectorAll('iframe').length, on: window.__home.sh.S.on }));
+      ok('Exit goes back to the home: the game is taken away and the tiles are there again', back.game === false && back.tiles === true && back.frames === 0 && back.on === true, JSON.stringify(back));
+    }
+  } else {
+    await page.goto(at + '/game/?stereo=1', { waitUntil: 'load' });
+    await page.waitForFunction(() => window.__zombie, null, { timeout: 15000 });
+    const pre = await Z(() => ({ ver: document.getElementById('ver').textContent, engine: VRE.version, setup: !document.getElementById('setup').hidden, go: !document.getElementById('go').disabled }));
+    ok('the start page shows the game\'s version and the engine has loaded', /^v\d+\.\d+\.\d+$/.test(pre.ver) && !!pre.engine && pre.setup && pre.go, JSON.stringify(pre));
+    await page.click('#go'); await page.waitForFunction(() => window.__zombie.S.on && window.__zombie.S.phase === 'play', null, { timeout: 15000 }); await wait(400);
+    const s0 = await Z(() => { const G = window.__zombie; return { stereo: G.STEREO, lens: G.lens.on, wave: G.S.wave, health: G.S.health, ammo: G.S.ammo, hud: G.hud.visible, note: G.note.visible, vr: !document.getElementById('vr').hidden, cross: G.cross.parent === G.camera }; });
+    ok('Start goes into the viewer\'s two-eyed picture, fitted to the lenses, at wave 1 with full health and a full magazine, the crosshair in the middle of the view', s0.stereo && s0.lens && s0.wave === 1 && s0.health === 100 && s0.ammo === 12 && s0.hud && s0.note && s0.vr && s0.cross, JSON.stringify(s0));
+    await wait(5200);
+    const arc = await Z(() => { const G = window.__zombie; return { n: G.zombies.length, spawned: G.S.spawned, yaws: G.zombies.map((z) => Math.round(Math.atan2(z.position.x, -z.position.z) * 57.3)), far: G.zombies.map((z) => Math.round(Math.hypot(z.position.x, z.position.z))), max: G.ARC }; });
+    ok('zombies come one at a time, all from in front (within ' + arc.max + ' degrees either side of straight ahead), walking in from a distance', arc.spawned >= 2 && arc.n >= 2 && arc.yaws.every((y) => Math.abs(y) <= arc.max + 1) && arc.far.every((d) => d > 8), JSON.stringify(arc));
+    await page.screenshot({ path: path.join(OUT, 'wave1.png') });
+    // a zombie of our own, eight metres off and twenty degrees to the right: aim at its chest and fire twice
+    const hit = await Z(async () => { const G = window.__zombie, S = G.S, wait = (ms) => new Promise((r) => setTimeout(r, ms)); document.getElementById('holdFire').checked = false; G.clearField(); S.spawned = 99; S.goal = 99; /* (no more come by themselves: the checks place their own) */
+      const z = G.spawnAt(20, 8), k0 = S.kills, sc0 = S.score, a0 = S.ammo; G.look(20, -1.8); await wait(200); const on = !!G.aimed(); const h1 = G.fire(), hp1 = z.userData.health; await wait(100); const h2 = G.fire(); await wait(100);
+      return { on, h1, hp1, h2, gone: G.zombies.indexOf(z) < 0, kills: S.kills - k0, score: S.score - sc0, ammo: a0 - S.ammo, shots: S.shots, hits: S.hits }; });
+    ok('looking at a zombie puts the crosshair on it; the first shot wounds it, the second stops it: one more stopped, 110 points, two rounds spent', hit.on && hit.h1 && hit.hp1 === 1 && hit.h2 && hit.gone && hit.kills === 1 && hit.score === 110 && hit.ammo === 2, JSON.stringify(hit));
+    const miss = await Z(async () => { const G = window.__zombie, S = G.S; G.look(-60, 30); await new Promise((r) => setTimeout(r, 200)); const a = S.ammo, sh = S.shots, hi = S.hits, r = G.fire(); return { r, ammo: a - S.ammo, shots: S.shots - sh, hits: S.hits - hi }; });
+    ok('a shot at nothing is a miss: a round spent, no hit', miss.r === false && miss.ammo === 1 && miss.shots === 1 && miss.hits === 0, JSON.stringify(miss));
+    const hold = await Z(async () => { const G = window.__zombie, S = G.S, wait = (ms) => new Promise((r) => setTimeout(r, ms)); const z = G.spawnAt(-15, 8); z.userData.speed = 0; G.look(-15, -1.8); await wait(600); const k0 = S.kills, off = { shots: S.shots, there: G.zombies.indexOf(z) >= 0 };
+      document.getElementById('holdFire').checked = true; const s0 = S.shots; await wait(250); const early = S.shots - s0, ring = G.holdRing.visible; await wait(1300); return { off, early, ring, shots: S.shots - s0, stopped: S.kills - k0, left: G.zombies.length }; });
+    ok('with "Hold your aim to fire" off, aim held on a zombie does nothing; with it on, a ring fills and it fires by itself after about a third of a second, and again half a second later, until the zombie is stopped', hold.off.there && hold.early === 0 && hold.ring && hold.shots === 2 && hold.stopped === 1 && hold.left === 0, JSON.stringify(hold));
+    const rel = await Z(async () => { const G = window.__zombie, S = G.S, wait = (ms) => new Promise((r) => setTimeout(r, ms)); document.getElementById('holdFire').checked = false; G.look(-60, 30); S.ammo = 1; const r0 = S.reserve; G.fire(); const during = { ammo: S.ammo, reloading: !!S.reloadEnd, fire: G.fire() }; await wait(1500); return { during, ammo: S.ammo, taken: r0 - S.reserve, reloading: !!S.reloadEnd }; });
+    ok('the last round spent, it reloads by itself: nothing fires for 1.2 seconds, then the magazine is full and twelve have left the reserve', rel.during.ammo === 0 && rel.during.reloading && rel.during.fire === false && rel.ammo === 12 && rel.taken === 12 && !rel.reloading, JSON.stringify(rel));
+    const reach = await Z(async () => { const G = window.__zombie, S = G.S, wait = (ms) => new Promise((r) => setTimeout(r, ms)); const h0 = S.health; G.spawnAt(0, G.REACH + 0.3); S.spawned = 99; await wait(900); return { lost: h0 - S.health, phase: S.phase }; });
+    ok('a zombie that reaches you costs health (14 in wave 1) and is gone', reach.lost === 14 && reach.phase === 'play', JSON.stringify(reach));
+    const wave = await Z(async () => { const G = window.__zombie, S = G.S, wait = (ms) => new Promise((r) => setTimeout(r, ms)); const r0 = S.reserve, h0 = S.health; G.clearField(); S.goal = 3; S.spawned = 3; S.down = 3; await wait(300); return { wave: S.wave, goal: S.goal, reserve: S.reserve - r0, health: S.health - h0, note: G.note.visible, spawned: S.spawned }; });
+    ok('a wave cleared starts the next: more zombies to come (nine in wave 2), twelve rounds and ten health given, and the wave named', wave.wave === 2 && wave.goal === 9 && wave.reserve === 12 && wave.health === 10 && wave.note && wave.spawned === 0, JSON.stringify(wave));
+    const over = await Z(async () => { const G = window.__zombie, S = G.S, wait = (ms) => new Promise((r) => setTimeout(r, ms)); const n0 = (VRE.store.get('zombieVRRounds', []) || []).length; S.health = 5; G.look(10, 0); G.spawnAt(10, G.REACH + 0.2); await wait(700);
+      const rounds = VRE.store.get('zombieVRRounds', []), last = rounds[rounds.length - 1] || {}, f = new THREE.Vector3(); G.camera.getWorldDirection(f);
+      return { phase: S.phase, panel: G.panel.visible, hud: G.hud.visible, zombies: G.zombies.length, saved: rounds.length - n0, last, ahead: +(f.angleTo(G.panel.position.clone().normalize()) * 57.3).toFixed(0) }; });
+    ok('health gone, the round is over: the board stands where you are looking, the zombies are gone, and the round is kept on the phone (waves cleared, score, stopped, shots and hits)', over.phase === 'over' && over.panel && !over.hud && over.zombies === 0 && over.saved === 1 && over.last.waves === 1 && over.last.score === 220 && over.last.kills === 2 && over.last.shots >= 5 && over.ahead <= 3, JSON.stringify(over));
+    await page.screenshot({ path: path.join(OUT, 'over.png') });
+    const again = await Z(async () => { const G = window.__zombie, S = G.S, wait = (ms) => new Promise((r) => setTimeout(r, ms)); G.look(120, 0); await wait(2600); const away = S.phase; G.look(10, 0); await wait(3200); return { away, phase: S.phase, wave: S.wave, score: S.score, health: S.health, panel: G.panel.visible }; });
+    ok('looking away leaves the board up; looking at it for two seconds plays again from wave 1', again.away === 'over' && again.phase === 'play' && again.wave === 1 && again.score === 0 && again.health === 100 && !again.panel, JSON.stringify(again));
+    const loops = await Z(async () => { const G = window.__zombie, wait = (ms) => new Promise((r) => setTimeout(r, ms)), R = () => G.camera.parent && window.__frames; let n = 0; const count = () => { n++; if (G.S.on) requestAnimationFrame(count); };
+      document.getElementById('leave').click(); await wait(200); const out = { setup: !document.getElementById('setup').hidden, on: G.S.on, list: document.getElementById('rounds').textContent.split('\n')[0] };
+      document.getElementById('go').click(); await wait(600); document.getElementById('leave').click(); await wait(100); document.getElementById('go').click(); await wait(600);
+      const z0 = G.S.spawned, t0 = performance.now(); G.S.nextSpawn = 0; await wait(1200); out.again = { on: G.S.on, phase: G.S.phase, spawnedIn1200: G.S.spawned - z0 }; return out; });
+    ok('Exit goes back to the start page, which lists the round and the best score; Start, Exit and Start again leaves one game running, not two', loops.setup && loops.on === false && /^Best: \d+/.test(loops.list) && loops.again.on && loops.again.phase === 'play' && loops.again.spawnedIn1200 <= 2, JSON.stringify(loops));
+  }
+  ok('no error on the page', errs.length === 0, errs.join(' | '));
+  await browser.close(); server.close();
+  const bad = results.filter((r) => !r).length;
+  console.log((results.length - bad) + ' of ' + results.length + ' checks passed' + (INSIDE ? ' (inside the home)' : '') + '. Pictures: ' + OUT);
+  process.exit(bad ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

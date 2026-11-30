@@ -1,0 +1,36 @@
+name: Game checks
+# Plays the game through its rules on every push and pull request, on the shared engine as it is on VR-Portal's main.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  play:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: zombie-siege-vr
+      - name: Fetch the shared engine (VR-Portal)
+        uses: actions/checkout@v4
+        with:
+          repository: tbirdpower3000/VR-Portal
+          path: vr-portal
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install the browser
+        run: |
+          npm install --no-save playwright@1.48.0
+          npx playwright install --with-deps chromium
+      - name: Play the game through its rules
+        working-directory: zombie-siege-vr
+        run: NODE_PATH=$GITHUB_WORKSPACE/node_modules node .claude/skills/run-zombie-siege/driver.cjs --out test-output
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures
+          path: zombie-siege-vr/test-output

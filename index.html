@@ -1,366 +1,320 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
-  <meta name="theme-color" content="#090d12" />
-  <title>Zombie Siege VR</title>
-  <style>
-    :root { --bg:#090d12; --panel:#111923; --ink:#edf4ef; --muted:#9aab9f; --green:#72c98b; --rule:#29372f; }
-    * { box-sizing:border-box; }
-    html,body { margin:0; min-height:100%; background:var(--bg); color:var(--ink); font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; }
-    [hidden] { display:none !important; }
-    main { max-width:620px; margin:0 auto; padding:20px 16px 40px; }
-    h1 { margin:0 0 4px; font-size:1.6rem; }
-    h2 { margin:22px 0 8px; color:#b9dfc3; font-size:1.05rem; }
-    p { margin:7px 0; }
-    .muted { color:var(--muted); }
-    .card { margin-top:12px; padding:14px; background:var(--panel); border:1px solid var(--rule); border-radius:12px; }
-    label { display:flex; align-items:flex-start; gap:10px; padding:7px 0; }
-    input[type="radio"] { margin-top:5px; }
-    button { font:700 1rem system-ui,sans-serif; color:var(--ink); background:#1b2a22; border:1px solid var(--rule); border-radius:10px; padding:11px 16px; }
-    button.primary { width:100%; margin-top:14px; padding:14px; color:#08110a; background:var(--green); border-color:var(--green); font-size:1.1rem; }
-    #vr { position:fixed; inset:0; overflow:hidden; background:#050706; touch-action:none; }
-    #game { position:absolute; inset:0; }
-    #game canvas { width:100%; height:100%; display:block; }
-    #leave { position:absolute; z-index:4; left:50%; bottom:8px; transform:translateX(-50%); padding:5px 12px; opacity:.62; }
-    #turn { position:fixed; z-index:10; inset:0; background:rgba(7,11,9,.96); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; text-align:center; padding:24px; }
-  </style>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+<meta name="theme-color" content="#090d12" />
+<meta name="description" content="Zombie Siege VR: hold off waves of zombies in phone VR, for a phone in a Google Cardboard viewer." />
+<title>Zombie Siege VR</title>
+<style>
+  :root { --bg: #090d12; --panel: #111923; --ink: #edf4ef; --muted: #9aab9f; --green: #72c98b; --rule: #29372f; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--ink); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  [hidden] { display: none !important; }
+  main { max-width: 620px; margin: 0 auto; padding: 20px max(16px, env(safe-area-inset-right)) 40px max(16px, env(safe-area-inset-left)); }
+  h1 { margin: 0 0 4px; font-size: 1.6rem; }
+  h2 { margin: 22px 0 8px; color: #b9dfc3; font-size: 1.05rem; }
+  p { margin: 7px 0; }
+  a { color: var(--green); }
+  .muted { color: var(--muted); font-size: 0.92rem; }
+  .card { margin-top: 12px; padding: 14px; background: var(--panel); border: 1px solid var(--rule); border-radius: 12px; }
+  label.opt { display: flex; align-items: flex-start; gap: 10px; padding: 7px 0; }
+  label.opt input[type=checkbox] { margin-top: 5px; }
+  button { font: 700 1rem system-ui, sans-serif; color: var(--ink); background: #1b2a22; border: 1px solid var(--rule); border-radius: 10px; padding: 9px 14px; }
+  button.primary { width: 100%; margin-top: 14px; padding: 14px; color: #08110a; background: var(--green); border-color: var(--green); font-size: 1.1rem; }
+  button:disabled { opacity: 0.5; }
+  #vr { position: fixed; inset: 0; background: #000; touch-action: none; }
+  #view { position: absolute; left: 50%; top: 50%; overflow: hidden; }
+  #vr canvas { display: block; width: 100%; height: 100%; }
+  #mid { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: rgba(255, 255, 255, 0.35); }
+  #leave { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); font-size: 0.75rem; padding: 4px 10px; opacity: 0.55; }
+  #turn { position: fixed; inset: 0; z-index: 10; background: rgba(7, 11, 9, 0.95); display: flex; flex-direction: column; gap: 10px; align-items: center; justify-content: center; text-align: center; padding: 24px; font-size: 1.1rem; }
+  pre { white-space: pre-wrap; font: 13px/1.4 ui-monospace, Menlo, monospace; background: rgba(237, 244, 239, 0.06); padding: 10px; border-radius: 8px; }
+</style>
 </head>
 <body>
 <main id="setup">
-  <h1>Zombie Siege VR <span id="ver" class="muted" style="font-size:.9rem"></span></h1>
-  <p class="muted">Survive waves of approaching zombies in a phone-VR arena.</p>
+  <h1>Zombie Siege VR <span id="ver" class="muted"></span></h1>
+  <p class="muted">Hold off waves of zombies, for a phone in a Google Cardboard viewer. They come from in front of you; aim by looking.</p>
+  <p id="backHome" hidden><a href="../VR-Portal/home.html">Back to the VR Portal home</a></p>
   <div class="card">
-    <h2 style="margin-top:0">Control</h2>
-    <label><input type="radio" name="aim" value="gaze" checked /><span><b>Head aim</b><br /><span class="muted">Aim by looking. Fire with the viewer button or by tapping the screen.</span></span></label>
-    <label><input type="radio" name="aim" value="touch" /><span><b>Touch aim</b><br /><span class="muted">Tap a zombie in the picture to fire.</span></span></label>
-    <label><input type="checkbox" id="sound" checked /><span><b>Sound</b><br /><span class="muted">The sound switch on an iPhone should be on.</span></span></label>
-    <button class="primary" id="go">Start Survival</button>
+    <label class="opt"><input type="checkbox" id="holdFire" checked /><span><b>Hold your aim to fire</b><br /><span class="muted">Keep the crosshair on a zombie for a moment and it fires by itself. The viewer's button (a tap on the screen) always fires too.</span></span></label>
+    <label class="opt"><input type="checkbox" id="sound" checked /><span><b>Sound</b><br /><span class="muted">On an iPhone the ring switch must be on.</span></span></label>
+    <label class="opt"><input type="checkbox" id="lensOn" checked /><span><b>Fit the picture to the lenses</b><br /><span class="muted">Shapes and places each eye's picture for a Google Cardboard (2015) viewer.</span></span></label>
+    <label class="opt" for="lensSize"><span style="flex:1"><b>Picture size</b> <output id="lensSizeO">100%</output><br /><input type="range" id="lensSize" min="80" max="125" step="1" value="100" style="width:100%" /><br /><span class="muted">Leave at 100% unless the picture looks too large or too small in the viewer.</span></span></label>
+    <button class="primary" id="go">Start</button>
+    <p class="muted" id="status" role="status"></p>
   </div>
   <h2>How to play</h2>
-  <p class="muted">Aim at zombies and fire. Remove all zombies in a wave to advance. Each wave adds more zombies and leaves less time to prepare. A hit costs a zombie health; a fast approach costs your health.</p>
-  <h2>Controls</h2>
-  <p class="muted">Head aim: keep the crosshair on a zombie, then tap the screen or the Cardboard viewer button. Touch aim: tap the zombie directly. Press R or the reload button after ammo is empty.</p>
+  <p class="muted">Press Start, turn the phone sideways and put it in the viewer. Look at a zombie to aim; hold your aim or press the viewer's button to fire. A zombie takes two hits at first and more in later waves. Clear a wave to start the next: each has more zombies, and they come faster. One that reaches you costs you health. When the magazine is empty it reloads by itself. On a computer: drag to look, click or press Space to fire, R to reload.</p>
+  <h2>Your rounds</h2>
+  <pre id="rounds" class="muted">No rounds yet.</pre>
+  <p><button id="copy">Copy results</button> <button id="clear">Clear</button></p>
+  <p class="muted">Nothing is sent anywhere: results are kept in this browser only. <a href="https://github.com/tbirdpower3000/Zombie-Siege-VR/blob/main/PRIVACY.md">Privacy</a> · <a href="https://github.com/tbirdpower3000/Zombie-Siege-VR/blob/main/DISCLAIMER.md">Safety and disclaimer</a></p>
 </main>
 
 <div id="vr" hidden>
-  <div id="game"></div>
-  <button id="leave">Exit</button>
+  <div id="view">
+    <div id="mid" hidden></div>
+    <button id="leave">Exit</button>
+  </div>
 </div>
-<div id="turn" hidden>
-  <div style="font-size:3rem">📱↻</div>
-  <div>Turn the phone sideways and put it in the viewer.</div>
-  <button id="turnExit">Back to setup</button>
-</div>
+<div id="turn" hidden><div style="font-size:3rem">📱↻</div><div>Turn the phone sideways and put it in the viewer.</div><div class="muted">If this message stays, allow motion when asked, or turn off Portrait Orientation Lock.</div><button id="turnExit">Back</button></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://tbirdpower3000.github.io/VR-Portal/v1/vr-engine.js"></script>
 <script>
 (function () {
   'use strict';
-  const $ = id => document.getElementById(id);
-  const VERSION = '1.0.0';
+  const $ = (id) => document.getElementById(id);
+  const VERSION = '1.1.0';
   $('ver').textContent = 'v' + VERSION;
+  const say = (t) => { $('status').textContent = t; };
+  // the shared VR engine (the VR-Portal repository) must have loaded; without it nothing below can run
+  if (!window.VRE || !window.THREE) { say('The VR engine could not be loaded. Check the connection and reload.'); $('go').disabled = true; return; }
+  if (!VRE.head || !VRE.eyes || !VRE.homeStart || !VRE.screen || !VRE.lens) { say('This phone is holding an older copy of the VR engine. Reload the page in a minute or two.'); $('go').disabled = true; return; }
 
-  const setup = $('setup'), vr = $('vr'), game = $('game');
-  let aimMode = 'gaze';
-  let running = false, firstWave = true;
-  let scene, camera, renderer, stereo, zombies = [], particles = [];
-  let wave = 1, health = 100, ammo = 12, reserve = 48, score = 0, kills = 0;
-  let lastSpawn = 0, waveKills = 0, waveGoal = 6;
-  let cross, hud, raycaster, clock, audio, head;
-  let reloadEnd = 0, hitFlash = 0, statusText = '', statusUntil = 0;
+  const Q = new URLSearchParams(location.search), D = Math.PI / 180;
+  const TOUCH = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+  const STEREO = Q.has('stereo') ? Q.get('stereo') !== '0' : TOUCH;
+  const store = VRE.store;
 
-  document.querySelectorAll('input[name="aim"]').forEach(r => r.onchange = () => aimMode = r.value);
+  // ---------- the numbers of the game ----------
+  const MAG = 12, RESERVE = 48, RELOAD_MS = 1200;
+  const ARC = 62;            /* zombies come from within this many degrees either side of straight ahead: nobody has to turn round in a viewer */
+  const FAR = [16, 22];      /* how far off they appear, in metres */
+  const REACH = 2.4;         /* a zombie this near has reached you */
+  const HOLD_FIRST = 350, HOLD_AGAIN = 520; /* aim held on a zombie: the first shot after this long, the next after this much more */
+  const S = { on: false, phase: 'idle', w: 1, h: 1, ready: true, stream: null, wave: 1, health: 100, ammo: MAG, reserve: RESERVE, score: 0, kills: 0, shots: 0, hits: 0, spawned: 0, goal: 0, down: 0, reloadEnd: 0, nextSpawn: 0, hurtUntil: 0, endAt: 0, aimOn: null, aimSince: 0, holdFrom: 0, holdSpan: 0, t0: 0 };
 
-  function addTextLabel(text, color) {
-    const canvas = document.createElement('canvas');
-    canvas.width = 1024; canvas.height = 256;
-    const ctx = canvas.getContext('2d');
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.font = '700 72px system-ui,sans-serif';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = color || '#ffffff'; ctx.shadowColor = '#000'; ctx.shadowBlur = 12;
-    ctx.fillText(text, canvas.width / 2, canvas.height / 2);
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.minFilter = THREE.LinearFilter;
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(3.8,.55), new THREE.MeshBasicMaterial({ map:texture, transparent:true, depthTest:false }));
-    mesh.renderOrder = 30;
-    return mesh;
+  // ---------- the drawing surface, the two eyes and the lens fitting: all the engine's ----------
+  const { renderer, perf, pace } = VRE.screen(() => S.phase === 'play');
+  renderer.autoClear = false;
+  $('view').insertBefore(renderer.domElement, $('view').firstChild);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x090d12);
+  scene.fog = new THREE.Fog(0x090d12, 14, 42);
+  const camera = new THREE.PerspectiveCamera(78, 1, 0.05, 100);
+  scene.add(camera);
+  const stereo = new THREE.StereoCamera();
+  stereo.aspect = 0.5; stereo.eyeSep = 0.064;
+  const { lens, lensRender } = VRE.lens({ renderer, scene, camera, stereo });
+
+  // ---------- the arena ----------
+  const FLOOR = -1.5;
+  { const ground = new THREE.Mesh(new THREE.CircleGeometry(36, 36), new THREE.MeshLambertMaterial({ color: 0x192019 })); ground.rotation.x = -Math.PI / 2; ground.position.y = FLOOR; scene.add(ground);
+    const grid = new THREE.GridHelper(72, 36, 0x46604a, 0x26342a); grid.position.y = FLOOR + 0.01; scene.add(grid);
+    scene.add(new THREE.HemisphereLight(0xaad0b2, 0x101510, 1.2));
+    const sun = new THREE.DirectionalLight(0xffdfbd, 1.2); sun.position.set(-5, 8, 4); scene.add(sun);
+    // bare trunks all round, the same every time (their places come from a fixed rule, not from chance)
+    const trunkMat = new THREE.MeshLambertMaterial({ color: 0x3d3124 });
+    for (let i = 0; i < 28; i++) { const k = (i * 0.618034) % 1, h = 0.7 + ((i * 37) % 22) / 10, a = k * Math.PI * 2, r = 9 + ((i * 53) % 23); const t = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.16, h, 7), trunkMat); t.position.set(Math.cos(a) * r, h / 2 + FLOOR, Math.sin(a) * r); scene.add(t); } }
+
+  // ---------- what is fixed to the head: the crosshair, the line of figures, the note ----------
+  const cross = new THREE.Group();
+  const crossMat = new THREE.MeshBasicMaterial({ color: 0x72c98b, side: THREE.DoubleSide, depthTest: false, transparent: true });
+  { const ring = new THREE.Mesh(new THREE.RingGeometry(0.025, 0.033, 28), crossMat), dot = new THREE.Mesh(new THREE.CircleGeometry(0.006, 12), crossMat); ring.renderOrder = dot.renderOrder = 40; cross.add(ring, dot); }
+  cross.position.set(0, 0, -2); camera.add(cross);
+  // the ring that fills while your aim is held on a zombie
+  const holdRing = new THREE.Mesh(new THREE.RingGeometry(0.038, 0.046, 32, 1, 0, 0.001), new THREE.MeshBasicMaterial({ color: 0xffc45d, side: THREE.DoubleSide, depthTest: false, transparent: true }));
+  holdRing.renderOrder = 41; holdRing.visible = false; cross.add(holdRing);
+  let holdShown = -1;
+  const setHold = (f) => { const k = Math.round(f * 16); if (k === holdShown) return; holdShown = k; holdRing.visible = k > 0; if (k > 0) { holdRing.geometry.dispose(); holdRing.geometry = new THREE.RingGeometry(0.038, 0.046, 32, 1, Math.PI / 2, -Math.PI * 2 * (k / 16)); } };
+  // words fixed to the head are 2.3 degrees tall or more, and sit below and above the middle, out of the way of the aim
+  // (the engine sets a sign's first line 64 dots tall: on a sheet 110 dots high and 0.135 m tall that is 7.9 cm, 2.5 degrees at 1.8 m)
+  const hud = VRE.textPlane(1.1, 0.135, 900, 110); hud.position.set(0, -0.44, -1.8); hud.renderOrder = 30; camera.add(hud);
+  const note = VRE.textPlane(0.86, 0.135, 700, 110); note.position.set(0, 0.34, -1.8); note.renderOrder = 30; note.visible = false; camera.add(note);
+  // the end board stands in the arena, straight ahead, so it can be looked at
+  const BOARD = 2.4; /* (how far off the end board stands: its small lines are 9.6 cm tall, 2.3 degrees from here) */
+  const panel = VRE.textPlane(1.83, 0.77, 760, 320); panel.position.set(0, 0.1, -BOARD); panel.renderOrder = 30; panel.visible = false; scene.add(panel);
+  // a red wash over the view for an instant when a zombie reaches you
+  const hurt = new THREE.Mesh(new THREE.PlaneGeometry(6, 4), new THREE.MeshBasicMaterial({ color: 0xb02a2a, transparent: true, opacity: 0, depthTest: false })); hurt.position.z = -1.2; hurt.renderOrder = 29; hurt.visible = false; camera.add(hurt);
+
+  // ---------- zombies: one set of shapes and paints, shared by all of them ----------
+  const Z = { skin: new THREE.MeshLambertMaterial({ color: 0x738c66 }), dark: new THREE.MeshLambertMaterial({ color: 0x172019 }), red: new THREE.MeshLambertMaterial({ color: 0x7b2e2e }), flash: new THREE.MeshLambertMaterial({ color: 0xe8f2e0 }),
+    body: new THREE.BoxGeometry(0.75, 1.05, 0.42), head: new THREE.SphereGeometry(0.38, 12, 8), arm: new THREE.BoxGeometry(0.18, 0.82, 0.18), chest: new THREE.BoxGeometry(0.78, 0.12, 0.44) };
+  const zombies = [], spare = [];
+  function build() {
+    const g = new THREE.Group(), body = new THREE.Mesh(Z.body, Z.dark), head = new THREE.Mesh(Z.head, Z.skin), chest = new THREE.Mesh(Z.chest, Z.red);
+    body.position.y = 0.95; head.position.y = 1.85; chest.position.set(0, 1.25, 0.04); g.add(body, head, chest);
+    const arms = [-0.56, 0.56].map((x) => { const a = new THREE.Mesh(Z.arm, Z.skin); a.position.set(x, 1.08, 0.12); a.rotation.x = -0.72; g.add(a); return a; });
+    g.userData = { body, head, arms, health: 0, speed: 0, hitUntil: 0, sway: 0 };
+    g.traverse((o) => { if (o.isMesh) o.userData.zombie = g; });
+    return g;
+  }
+  // a zombie appears at a given turn from straight ahead (degrees, right is positive) and distance
+  function spawnAt(yawDeg, dist) {
+    const g = spare.pop() || build(), u = g.userData, a = yawDeg * D;
+    u.health = 2 + Math.floor(S.wave / 3); u.speed = 0.9 + S.wave * 0.07 + Math.random() * 0.3; /* (metres a second: a wave-1 zombie takes about twenty seconds to reach you) */ u.hitUntil = 0; u.sway = Math.random() * 6.28;
+    u.body.material = Z.dark; u.head.material = Z.skin;
+    g.position.set(Math.sin(a) * dist, FLOOR, -Math.cos(a) * dist); g.lookAt(0, FLOOR, 0);
+    scene.add(g); zombies.push(g); S.spawned++;
+    return g;
+  }
+  function removeZombie(g) { const i = zombies.indexOf(g); if (i >= 0) zombies.splice(i, 1); scene.remove(g); spare.push(g); if (S.aimOn === g) S.aimOn = null; }
+
+  // ---------- the bits that fly off a hit: a fixed stock of them, used again and again ----------
+  const bits = [], bitGeo = new THREE.SphereGeometry(0.03, 6, 4), bitMat = new THREE.MeshBasicMaterial({ color: 0x8fae80 });
+  for (let i = 0; i < 24; i++) { const m = new THREE.Mesh(bitGeo, bitMat); m.visible = false; m.userData = { v: new THREE.Vector3(), life: 0 }; scene.add(m); bits.push(m); }
+  let bitNext = 0;
+  function burst(point) { for (let i = 0; i < 5; i++) { const m = bits[bitNext]; bitNext = (bitNext + 1) % bits.length; m.position.copy(point); m.userData.v.set((Math.random() - 0.5) * 1.6, Math.random() * 1.4, (Math.random() - 0.5) * 1.6); m.userData.life = 0.45; m.visible = true; } }
+
+  // ---------- the head, and the size of the view ----------
+  const head = VRE.head({ camera, el: renderer.domElement, onTurn: () => resize(), onTap: () => press() });
+  function resize() {
+    const f = head.fit($('view'), renderer);
+    S.w = f.w; S.h = f.h; S.ready = f.ready;
+    $('turn').hidden = !(S.on && STEREO && !f.ready);
+    camera.aspect = (STEREO ? f.w / 2 : f.w) / f.h; camera.updateProjectionMatrix();
   }
 
-  function initScene() {
-    scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x090d12);
-    scene.fog = new THREE.Fog(0x090d12, 14, 42);
-    camera = new THREE.PerspectiveCamera(78, 1, .05, 100);
-    scene.add(camera);
-    renderer = new THREE.WebGLRenderer({ antialias:true, alpha:false, powerPreference:'high-performance' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    game.appendChild(renderer.domElement);
-    stereo = new THREE.StereoCamera();
-    stereo.eyeSep = .064;
-    raycaster = new THREE.Raycaster();
-    clock = new THREE.Clock();
-    if (window.VRE && VRE.head) {
-      head = VRE.head({
-        camera:camera,
-        el:renderer.domElement,
-        onTap:()=>{ if(running) fire(); }
-      });
-    }
+  // ---------- sound: the engine's, placed left or right of where a thing is ----------
+  const sound = VRE.sound(camera), snd = sound.snd;
+  /* (a sound that cannot be made must never stop the game: no sound yet, sound off, or the browser refusing) */
+  const tone = (type, f0, f1, dur, gain, pos) => { if (!snd.on || !sound.ac) return; try { sound.sndInit(); sound.tone(type, f0, f1, dur, gain, pos ? sound.panOf(pos) : 0); } catch (e) {} };
 
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(36,36), new THREE.MeshStandardMaterial({color:0x192019,roughness:1}));
-    ground.rotation.x = -Math.PI/2; ground.position.y = -1.5; scene.add(ground);
+  // ---------- aiming and firing ----------
+  const ray = new THREE.Raycaster(), mid = new THREE.Vector2(0, 0);
+  function aimed() { ray.setFromCamera(mid, camera); const hit = ray.intersectObjects(zombies, true)[0]; return hit ? { zombie: hit.object.userData.zombie, point: hit.point } : null; }
+  let flashUntil = 0;
+  function fire(how) {
+    if (S.phase !== 'play') return false;
+    const now = performance.now();
+    if (S.reloadEnd) return false;
+    if (S.ammo <= 0) { reload(); return false; }
+    S.ammo--; S.shots++; flashUntil = now + 90; crossMat.color.setHex(0xffc45d);
+    tone('square', 150, 60, 0.07, 0.12);
+    const a = aimed();
+    if (a) { S.hits++; damage(a.zombie, a.point, now); }
+    if (S.ammo <= 0) reload();
+    return !!a;
+  }
+  function damage(g, point, now) {
+    const u = g.userData; u.health--; u.hitUntil = now + 120; burst(point);
+    if (u.health <= 0) { S.kills++; S.down++; S.score += 100 + S.wave * 10; tone('sawtooth', 90, 40, 0.16, 0.14, g.position); removeZombie(g); }
+    else tone('triangle', 240, 170, 0.05, 0.08, g.position);
+  }
+  function reload() { if (S.reloadEnd || S.reserve <= 0 || S.ammo === MAG) return; S.reloadEnd = performance.now() + RELOAD_MS; tone('sine', 300, 420, 0.12, 0.06); }
+  // the viewer's button, a tap, a click, Space: fire in a round; after a round, play again
+  function press() { if (S.phase === 'play') fire('button'); else if (S.phase === 'over' && performance.now() > S.endAt + 900) newRound(); }
 
-    const grid = new THREE.GridHelper(72,36,0x46604a,0x26342a);
-    grid.position.y = -1.49; scene.add(grid);
-
-    const light = new THREE.HemisphereLight(0xaad0b2,0x101510,1.2); scene.add(light);
-    const sun = new THREE.DirectionalLight(0xffdfbd,1.4); sun.position.set(-5,8,4); scene.add(sun);
-
-    for (let i=0;i<28;i++) {
-      const h = .7 + Math.random()*2.2;
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(.09,.16,h,7), new THREE.MeshStandardMaterial({color:0x3d3124}));
-      const angle = Math.random()*Math.PI*2, r = 8+Math.random()*24;
-      trunk.position.set(Math.cos(angle)*r,h/2-1.5,Math.sin(angle)*r);
-      scene.add(trunk);
-    }
-
-    cross = new THREE.Group();
-    const ring = new THREE.Mesh(new THREE.RingGeometry(.025,.032,24),new THREE.MeshBasicMaterial({color:0x72c98b,side:THREE.DoubleSide,depthTest:false}));
-    const dot = new THREE.Mesh(new THREE.CircleGeometry(.006,12),new THREE.MeshBasicMaterial({color:0xeaffef,depthTest:false}));
-    ring.renderOrder=dot.renderOrder=40; cross.add(ring,dot); cross.position.set(0,0,-2); camera.add(cross);
-
-    hud = addTextLabel('', '#d7e7da'); hud.position.set(0,-.48,-1.8); camera.add(hud);
-    const note = addTextLabel('', '#72c98b'); note.position.set(0,.38,-1.8); camera.add(note); note.name='note';
+  // ---------- a round ----------
+  function startWave(now) { S.goal = 5 + S.wave * 2; S.spawned = 0; S.down = 0; S.nextSpawn = now + 1400; showNote('Wave ' + S.wave + (S.score ? '   Score ' + S.score : ''), 2200); }
+  let noteUntil = 0;
+  function showNote(t, ms) { VRE.drawText(note, [t]); note.visible = true; noteUntil = ms ? performance.now() + ms : Infinity; }
+  function newRound() {
+    while (zombies.length) removeZombie(zombies[0]);
+    Object.assign(S, { phase: 'play', wave: 1, health: 100, ammo: MAG, reserve: RESERVE, score: 0, kills: 0, shots: 0, hits: 0, reloadEnd: 0, hurtUntil: 0, aimOn: null, t0: performance.now() });
+    panel.visible = false; hud.visible = true; head.recenter(); startWave(performance.now());
+  }
+  function endRound(now) {
+    S.phase = 'over'; S.endAt = now; note.visible = false; hud.visible = false; setHold(0);
+    while (zombies.length) removeZombie(zombies[0]);
+    const cleared = S.wave - 1, all = store.get('zombieVRRounds', []), best = all.reduce((m, r) => Math.max(m, r.score || 0), 0);
+    all.push({ t: new Date().toISOString().slice(0, 16), ver: VERSION, waves: cleared, score: S.score, kills: S.kills, shots: S.shots, hits: S.hits, secs: Math.round((now - S.t0) / 1000), fps: perf.ft ? Math.round(1000 / perf.ft) : 0, screen: innerWidth + 'x' + innerHeight, inside: !!VRE.host });
+    store.set('zombieVRRounds', all.slice(-200));
+    VRE.drawText(panel, [S.score > best && all.length > 1 ? 'New best!' : 'Overrun', 'Waves cleared: ' + cleared + '   Score: ' + S.score, 'Zombies stopped: ' + S.kills + '   Hits: ' + (S.shots ? Math.round((100 * S.hits) / S.shots) : 0) + '%', 'Look here, or fire, to play again']);
+    // the board stands where you are looking now, level, so nobody has to hunt for it
+    { const f = new THREE.Vector3(); camera.getWorldDirection(f); const yaw = Math.atan2(f.x, -f.z); panel.position.set(Math.sin(yaw) * BOARD, 0.1, -Math.cos(yaw) * BOARD); panel.lookAt(0, 0.1, 0); }
+    panel.visible = true; S.aimSince = 0;
+    tone('sine', 220, 110, 0.5, 0.12);
+    drawRounds();
   }
 
-  function makeZombie() {
-    const g = new THREE.Group();
-    const skin = new THREE.MeshStandardMaterial({color:0x738c66,roughness:.9});
-    const dark = new THREE.MeshStandardMaterial({color:0x172019,roughness:.9});
-    const red = new THREE.MeshStandardMaterial({color:0x7b2e2e,roughness:.8});
-    const body = new THREE.Mesh(new THREE.BoxGeometry(.75,1.05,.42),dark); body.position.y=.15; g.add(body);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(.38,12,8),skin); head.position.y=1.05; g.add(head);
-    const armGeo = new THREE.BoxGeometry(.18,.82,.18);
-    [-.56,.56].forEach(x => { const arm=new THREE.Mesh(armGeo,skin); arm.position.set(x,.28,.12); arm.rotation.x=-.72; g.add(arm); });
-    const chest = new THREE.Mesh(new THREE.BoxGeometry(.78,.12,.44),red); chest.position.set(0,.45,.04); g.add(chest);
-    g.traverse(o=>{ if(o.isMesh) o.userData.zombie=g; });
-    g.userData.health = 2 + Math.floor(wave/3);
-    g.userData.speed = .25 + wave*.018 + Math.random()*.12;
-    g.userData.hit = 0;
-    const angle = Math.random()*Math.PI*2, radius=22+Math.random()*5;
-    g.position.set(Math.cos(angle)*radius,-1.5,Math.sin(angle)*radius);
-    g.lookAt(0,0,0);
-    scene.add(g); zombies.push(g);
-  }
+  // ---------- every picture ----------
+  let last = 0, hudLine = '';
+  const fwd = new THREE.Vector3(), toPanel = new THREE.Vector3();
+  function frame(now) {
+    if (!S.on) return;
+    requestAnimationFrame(frame);
+    const gap = now - last, dt = Math.min(0.05, gap / 1000 || 0.016);
+    last = now;
+    pace(now, gap);
+    head.apply();
+    if (now > flashUntil) crossMat.color.setHex(0x72c98b);
+    if (note.visible && now > noteUntil) note.visible = false;
 
-  function startWave() {
-    waveGoal = 5 + wave*2;
-    waveKills = 0;
-    firstWave = false;
-    statusText = 'Wave ' + wave;
-    statusUntil = performance.now()+1800;
-  }
-
-  function fire() {
-    if (!running || reloadEnd) return;
-    if (ammo<=0) { reload(); return; }
-    ammo--;
-    pulseCross(0xffc45d);
-    beep(110,.05,.08);
-
-    raycaster.setFromCamera(new THREE.Vector2(0,0),camera);
-    const hits = raycaster.intersectObjects(zombies,true);
-    if (hits.length) {
-      const zombie=hits[0].object.userData.zombie;
-      if (zombie && zombie.parent) damageZombie(zombie,hits[0].point);
-    }
-  }
-
-  function fireAtScreen(clientX,clientY) {
-    if (!running || reloadEnd) return;
-    if (ammo<=0) { reload(); return; }
-    ammo--;
-    pulseCross(0xffc45d);
-    beep(110,.05,.08);
-    const rect=renderer.domElement.getBoundingClientRect();
-    const point=new THREE.Vector2(
-      ((clientX-rect.left)/rect.width)*2-1,
-      -((clientY-rect.top)/rect.height)*2+1
-    );
-    raycaster.setFromCamera(point,camera);
-    const hits=raycaster.intersectObjects(zombies,true);
-    if(hits.length) {
-      const zombie=hits[0].object.userData.zombie;
-      if(zombie && zombie.parent) damageZombie(zombie,hits[0].point);
-    }
-  }
-
-  function damageZombie(zombie,point) {
-    zombie.userData.health--;
-    zombie.userData.hit=.12;
-    burst(point);
-    if (zombie.userData.health<=0) {
-      scene.remove(zombie);
-      zombies.splice(zombies.indexOf(zombie),1);
-      kills++; score += 100 + wave*10; waveKills++;
-      beep(55,.12,.12);
-    } else beep(170,.04,.06);
-  }
-
-  function burst(point) {
-    for(let i=0;i<5;i++) {
-      const p=new THREE.Mesh(new THREE.SphereGeometry(.025,6,4),new THREE.MeshBasicMaterial({color:0x7b2e2e}));
-      p.position.copy(point); p.userData.velocity=new THREE.Vector3((Math.random()-.5)*.8,(Math.random()-.2)*.8,(Math.random()-.5)*.8); p.userData.life=.45; scene.add(p); particles.push(p);
-    }
-  }
-
-  function reload() {
-    if (reloadEnd || reserve<=0 || ammo===12) return;
-    reloadEnd=performance.now()+1200;
-    statusText='Reloading';
-    statusUntil=reloadEnd;
-  }
-
-  function finishReload() {
-    const take=Math.min(12-ammo,reserve);
-    ammo+=take; reserve-=take; reloadEnd=0;
-  }
-
-  function pulseCross(color) {
-    cross.children.forEach(c=>c.material.color.setHex(color));
-    setTimeout(()=>cross.children.forEach(c=>c.material.color.setHex(0x72c98b)),90);
-  }
-
-  function beep(freq,duration,volume) {
-    if (!document.getElementById('sound').checked) return;
-    try {
-      if(!audio) audio=new (window.AudioContext||window.webkitAudioContext)();
-      const o=audio.createOscillator(), g=audio.createGain();
-      o.frequency.value=freq; g.gain.value=volume||.05; o.connect(g).connect(audio.destination); o.start(); g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+duration); o.stop(audio.currentTime+duration);
-    } catch(e) {}
-  }
-
-  function update(dt,now) {
-    if (!running) return;
-    if (reloadEnd && now>=reloadEnd) finishReload();
-    if (now-statusUntil>0 && statusText) statusText='';
-
-    if (zombies.length<Math.min(wave+3,12) && now-lastSpawn>Math.max(650,1600-wave*90) && waveKills+wzombiesCount()<waveGoal) {
-      makeZombie(); lastSpawn=now;
-    }
-    for (let i=zombies.length-1;i>=0;i--) {
-      const z=zombies[i];
-      z.lookAt(0,0,0);
-      z.translateZ(z.userData.speed*dt);
-      if (z.userData.hit>0) z.userData.hit-=dt;
-      if (z.position.length()<2.4) {
-        scene.remove(z); zombies.splice(i,1);
-        health-=12+wave*2; hitFlash=.22; beep(48,.18,.16);
-        if (health<=0) endGame();
+    if (S.phase === 'play') {
+      if (S.reloadEnd && now >= S.reloadEnd) { const take = Math.min(MAG - S.ammo, S.reserve); S.ammo += take; S.reserve -= take; S.reloadEnd = 0; }
+      // the wave's zombies come one at a time, a few on the field at once
+      if (S.spawned < S.goal && zombies.length < Math.min(S.wave + 3, 10) && now >= S.nextSpawn) { spawnAt((Math.random() * 2 - 1) * ARC, FAR[0] + Math.random() * (FAR[1] - FAR[0])); S.nextSpawn = now + Math.max(650, 1600 - S.wave * 90); }
+      for (let i = zombies.length - 1; i >= 0; i--) {
+        const g = zombies[i], u = g.userData, d = Math.hypot(g.position.x, g.position.z);
+        g.position.multiplyScalar(Math.max(0, 1 - (u.speed * dt) / d)); g.position.y = FLOOR;
+        u.sway += dt * 5; g.rotation.z = Math.sin(u.sway) * 0.06; u.arms[0].rotation.x = -0.72 + Math.sin(u.sway) * 0.18; u.arms[1].rotation.x = -0.72 - Math.sin(u.sway) * 0.18;
+        const lit = now < u.hitUntil; u.body.material = lit ? Z.flash : Z.dark; u.head.material = lit ? Z.flash : Z.skin;
+        if (d < REACH) { removeZombie(g); S.down++; S.health = Math.max(0, S.health - (12 + S.wave * 2)); S.hurtUntil = now + 260; tone('sawtooth', 70, 45, 0.22, 0.2); if (S.health <= 0) { endRound(now); break; } }
       }
-    }
-    for (let i=particles.length-1;i>=0;i--) {
-      const p=particles[i]; p.userData.life-=dt; p.position.addScaledVector(p.userData.velocity,dt);
-      if(p.userData.life<=0){scene.remove(p);particles.splice(i,1);}
-    }
-    if (hitFlash>0) hitFlash-=dt;
-    if (waveKills>=waveGoal && zombies.length===0) {
-      wave++; reserve+=12; health=Math.min(100,health+10); startWave();
-    }
-    updateHud();
-  }
-
-  function wzombiesCount() { return zombies.length + waveKills; }
-
-  function updateHud() {
-    const el=hud;
-    const canvas=el.material.map.image;
-    const ctx=canvas.getContext('2d');
-    ctx.clearRect(0,0,canvas.width,canvas.height);
-    ctx.font='700 56px system-ui,sans-serif'; ctx.textAlign='left'; ctx.textBaseline='middle';
-    ctx.fillStyle='#d7e7da'; ctx.shadowColor='#000'; ctx.shadowBlur=10;
-    ctx.fillText('Health '+Math.max(0,health)+'  Ammo '+ammo+'/'+reserve+'  Wave '+wave+'  Score '+score,40,128);
-    el.material.map.needsUpdate=true;
-    const note=scene ? camera.children.find(c=>c.name==='note') : null;
-    if(note) {
-      const ctx2=note.material.map.image.getContext('2d');
-      ctx2.clearRect(0,0,note.material.map.image.width,note.material.map.image.height);
-      ctx2.font='700 72px system-ui,sans-serif';ctx2.textAlign='center';ctx2.textBaseline='middle';ctx2.fillStyle='#72c98b';
-      ctx2.fillText(reloadEnd?'Reloading':statusText,512,128);note.material.map.needsUpdate=true;
-    }
-  }
-
-  function endGame() {
-    running=false;
-    statusText='Survived '+(wave-1)+' waves';
-    statusUntil=Infinity;
-  }
-
-  function render(now) {
-    requestAnimationFrame(render);
-    if (!vr.hidden) {
-      const dt=Math.min(.05,clock.getDelta());
-      update(dt,now);
-      const w=game.clientWidth,h=game.clientHeight;
-      renderer.setSize(w,h,false); camera.aspect=w/h; camera.updateProjectionMatrix();
-      if(head) head.apply();
-      const stereoMode = window.matchMedia('(orientation: landscape)').matches;
-      if (window.VRE && VRE.eyes) {
-        VRE.eyes({
-          renderer:renderer,
-          scene:scene,
-          camera:camera,
-          stereo:stereo,
-          lens:{on:false},
-          lensRender:()=>{},
-          both:stereoMode
-        },w,h);
-      } else if(stereoMode) {
-        stereo.update(camera);
-        renderer.setScissorTest(true);
-        renderer.setScissor(0,0,w/2,h); renderer.setViewport(0,0,w/2,h);
-        renderer.render(scene,stereo.cameraL);
-        renderer.setScissor(w/2,0,w/2,h); renderer.setViewport(w/2,0,w/2,h);
-        renderer.render(scene,stereo.cameraR);
-        renderer.setScissorTest(false);
-      } else {
-        renderer.setViewport(0,0,w,h); renderer.render(scene,camera);
+      if (S.phase === 'play') {
+        if (S.down >= S.goal && !zombies.length) { S.wave++; S.reserve += MAG; S.health = Math.min(100, S.health + 10); tone('sine', 520, 780, 0.2, 0.08); startWave(now); }
+        // aim held on a zombie fires by itself
+        const a = $('holdFire').checked && !S.reloadEnd && S.ammo > 0 ? aimed() : null, z = a ? a.zombie : null;
+        if (z !== S.aimOn) { S.aimOn = z; S.holdFrom = now; S.holdSpan = HOLD_FIRST; }
+        if (z) { const f = (now - S.holdFrom) / S.holdSpan; setHold(Math.min(1, f)); if (f >= 1) { fire('hold'); S.holdFrom = now; S.holdSpan = HOLD_AGAIN; } } else setHold(0);
+        const line = 'Health ' + S.health + '     ' + (S.reloadEnd ? 'Reloading' : 'Ammo ' + S.ammo + ' / ' + S.reserve); /* (only what is needed while aiming; the wave and the score are said when a wave starts, and on the end board) */
+        if (line !== hudLine) { hudLine = line; VRE.drawText(hud, [line]); }
       }
+    } else if (S.phase === 'over') {
+      // looking at the board for two seconds plays again
+      camera.getWorldDirection(fwd); toPanel.copy(panel.position).normalize();
+      if (fwd.angleTo(toPanel) < 14 * D && now > S.endAt + 900) { if (!S.aimSince) S.aimSince = now; setHold(Math.min(1, (now - S.aimSince) / 2000)); if (now - S.aimSince > 2000) { setHold(0); newRound(); } } else { S.aimSince = 0; setHold(0); }
     }
+    for (let i = 0; i < bits.length; i++) { const m = bits[i]; if (!m.visible) continue; m.userData.life -= dt; m.userData.v.y -= 4 * dt; m.position.addScaledVector(m.userData.v, dt); if (m.userData.life <= 0) m.visible = false; }
+    hurt.visible = now < S.hurtUntil; if (hurt.visible) hurt.material.opacity = 0.34 * ((S.hurtUntil - now) / 260);
+    VRE.eyes({ renderer, scene, camera, stereo, lens, lensRender, both: STEREO }, S.w, S.h);
   }
 
-  function start() {
-    setup.hidden=true; vr.hidden=false;
-    if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(()=>{});
-    if(scene) { while(game.firstChild) game.removeChild(game.firstChild); scene=null; }
-    initScene();
-    if(head) head.ask();
-    health=100;ammo=12;reserve=48;score=0;kills=0;wave=1;waveKills=0;zombies=[];particles=[];
-    startWave(); running=true;
-    requestAnimationFrame(render);
+  // ---------- start and stop ----------
+  let wake = null;
+  async function start() {
+    if (S.on) return;
+    snd.on = $('sound').checked;
+    store.set('zombieVRHold', $('holdFire').checked); store.set('zombieVRSound', $('sound').checked);
+    say('Starting…');
+    sound.wake();
+    // motion: an iPhone asks once, and only from a button press
+    if ((await head.ask()) === 'refused') say('Motion was not allowed, so drag the picture to look around.'); else say('');
+    $('setup').hidden = true; $('vr').hidden = false; $('mid').hidden = !STEREO;
+    S.on = true;
+    resize();
+    try { if (navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch (e) {}
+    newRound();
+    last = performance.now();
+    requestAnimationFrame(frame);
+    if (VRE.host && VRE.host.ready) VRE.host.ready(); // running inside the VR Portal home: tell it the game is on, so it can step back
   }
-
-  function leave() {
-    running=false; vr.hidden=true; setup.hidden=false;
-    if (scene) { while(game.firstChild) game.removeChild(game.firstChild); scene=null; }
+  function stop() {
+    S.on = false; S.phase = 'idle';
+    $('vr').hidden = true; $('turn').hidden = true; $('setup').hidden = false;
+    try { if (wake) wake.release(); } catch (e) {}
+    wake = null;
+    drawRounds();
   }
+  $('holdFire').checked = store.get('zombieVRHold', true) !== false; $('sound').checked = store.get('zombieVRSound', true) !== false;
+  $('go').onclick = start;
+  // Opened from the VR Portal home (inside it, or on this page with ?from=home): straight into the game. The engine
+  // does it, the same for every game (VRE.homeStart); inside the home, Exit goes back to it (VRE.exitTo).
+  VRE.homeStart(start);
+  $('leave').onclick = VRE.exitTo(stop, S);
+  $('turnExit').onclick = stop;
+  addEventListener('resize', resize);
+  addEventListener('keydown', (e) => { if (!S.on) return; if (e.key === 'r' || e.key === 'R') reload(); if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); press(); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && S.on && !VRE.host) stop(); });
 
-  $('go').onclick=start;
-  $('leave').onclick=leave;
-  $('turnExit').onclick=leave;
-  window.addEventListener('keydown',e=>{ if(e.key==='r'||e.key==='R') reload(); if(e.key===' '||e.key==='Enter') fire(); });
-  vr.addEventListener('pointerdown',e=>{
-    if(!renderer || e.target!==renderer.domElement) return;
-    if(!running) { start(); return; }
-    if(aimMode==='touch') fireAtScreen(e.clientX,e.clientY);
-    else fire();
-  });
-  if (window.VRE && VRE.host) vr.hidden=true;
+  // ---------- the rounds played, on the start page ----------
+  function drawRounds() {
+    const all = store.get('zombieVRRounds', []);
+    if (!all.length) { $('rounds').textContent = 'No rounds yet.'; return; }
+    const best = all.reduce((m, r) => (r.score > m.score ? r : m), all[0]);
+    $('rounds').textContent = 'Best: ' + best.score + ' (' + best.waves + ' waves cleared)\n' + all.slice(-5).reverse().map((r) => r.t.replace('T', ' ') + '  waves ' + r.waves + '  score ' + r.score + '  stopped ' + r.kills + '  hits ' + (r.shots ? Math.round((100 * r.hits) / r.shots) : 0) + '%  ' + r.fps + ' pictures a second').join('\n');
+  }
+  let clearArmed = 0;
+  $('clear').onclick = () => { if (Date.now() < clearArmed) { store.set('zombieVRRounds', []); $('clear').textContent = 'Clear'; clearArmed = 0; drawRounds(); } else { clearArmed = Date.now() + 3000; $('clear').textContent = 'Press again to clear'; setTimeout(() => { $('clear').textContent = 'Clear'; }, 3000); } };
+  $('copy').onclick = () => { const t = 'Zombie Siege VR ' + VERSION + ', engine ' + VRE.version + '\n' + JSON.stringify(store.get('zombieVRRounds', []).slice(-20)); if (navigator.clipboard) navigator.clipboard.writeText(t).then(() => say('Copied.'), () => say('Could not copy.')); };
+  drawRounds();
+
+  // for checks: read the state, point the head, place a zombie, fire
+  window.__zombie = { clearField() { while (zombies.length) removeZombie(zombies[0]); }, VERSION, S, STEREO, camera, lens, perf, snd, zombies, hud, note, panel, cross, holdRing, ARC, REACH, MAG, spawnAt, fire, press, reload, aimed, newRound, look(rightDeg, upDeg) { head.test.look(-rightDeg, upDeg); } /* (degrees to the right of straight ahead, and above level: the same way round as spawnAt) */ };
 })();
 </script>
 </body>

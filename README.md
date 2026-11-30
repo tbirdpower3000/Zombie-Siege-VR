@@ -1,27 +1,61 @@
 # Zombie Siege VR
 
-A browser-based zombie survival game for a phone in a Google Cardboard viewer.
+Hold off waves of zombies in VR, for a phone in a Google Cardboard viewer, played in the browser. They come from in
+front of you; you aim by looking, and fire by holding your aim or pressing the viewer's button.
 
-**Play:** [https://tbirdpower3000.github.io/Zombie-Siege-VR/](https://tbirdpower3000.github.io/Zombie-Siege-VR/)
+**[Play Zombie Siege VR](https://tbirdpower3000.github.io/Zombie-Siege-VR/)** · [Privacy](PRIVACY.md) · [Safety and disclaimer](DISCLAIMER.md) · [VR Portal](https://github.com/tbirdpower3000/VR-Portal)
 
-Nothing to install and no account is required. The game uses original low-detail 3D graphics and a shared VR engine when one is available.
+Nothing to install and no account. The game is built on the shared [VR Portal engine](https://github.com/tbirdpower3000/VR-Portal)
+(two-eyed view, lens correction, head tracking, sound) and also opens from the VR Portal home screen without leaving
+the viewer. It uses no camera.
 
-## How to play
+> **Status:** version 1.1.0. Checked in a desktop browser; not yet confirmed on a phone in a viewer.
 
-1. Open the game on a phone.
-2. Turn the phone sideways and press **Start Survival**.
-3. Aim with head movement or tap zombies on screen.
-4. Use the Cardboard button, touch, Space, or Enter to fire.
-5. Survive waves; reload with R or the reload prompt.
+## Play
 
-## Game features
+Open <https://tbirdpower3000.github.io/Zombie-Siege-VR/> on the phone, press **Start**, allow motion if asked, turn
+the phone sideways and put it in the viewer.
 
-- Increasing zombie waves
-- Health, ammo, reserves, score, and wave progress
-- Gaze aiming with a firearm-style crosshair
-- Non-graphic enemy hit effects
-- Desktop, phone, and Cardboard controls
+- **Aim** by looking: the crosshair is the middle of your view.
+- **Fire** by keeping the crosshair on a zombie for a moment (a ring fills, then it fires), or with the viewer's
+  button, which is a tap on the screen. "Hold your aim to fire" can be switched off on the start page.
+- **Zombies** come from in front, within about sixty degrees either side, so there is no need to turn round. One
+  takes two hits at first and more in later waves.
+- **Waves:** clear a wave to start the next. Each has more zombies and they come faster. A cleared wave gives twelve
+  rounds and ten health.
+- **Reloading** happens by itself when the magazine of twelve is empty, and takes a little over a second.
+- **A zombie that reaches you** costs health. At nothing, the round ends; look at the board, or fire, to play again.
+- On a computer: drag to look, click or press Space to fire, R to reload.
 
-## Status
+## Versions
 
-This project has not yet been tested on a phone. It is ready for desktop review and phone testing.
+- **1.1.0** (30 Nov 2026): rebuilt on the shared VR engine, to the standard of the other games. The picture is
+  fitted to the viewer's lenses; the game opens from the VR Portal home and Exit goes back to it; zombies come only
+  from in front; holding your aim fires; the magazine reloads by itself; words in the viewer are large enough to
+  read; rounds and the best score are kept in the browser and listed on the start page; sound is placed left or
+  right of where a thing is. Put right: a counting slip that could stall a wave, a second drawing loop started by
+  every restart, the line of figures redrawn every picture, and new shapes and paints made for every zombie. A
+  driver plays the game through its rules (13 checks), and they run on GitHub with every push.
+- **1.0.0** (30 Nov 2026): first version.
+
+## For developers
+
+One page, `index.html`, with no build step. It loads three.js r128 and `v1/vr-engine.js` from the VR Portal site and
+refuses to start, with a plain message, if the engine is missing or too old.
+
+```bash
+node .claude/skills/run-zombie-siege/driver.cjs            # plays the game through its rules
+node .claude/skills/run-zombie-siege/driver.cjs --inside   # from the VR Portal home's tile (needs ../vr-portal)
+```
+
+With the VR-Portal checkout beside this one as `../vr-portal`, the driver uses that copy of the engine, so an engine
+change can be tried against the game before it goes live. The numbers that set the feel (how wide the arc is, how
+fast zombies walk, how long an aim must be held) are named at the top of the script.
+
+## Credits and licence
+
+Original game by WittyPromethus; rebuilt on the VR Portal engine with Claude by tbirdpower3000 and contributors.
+3D by three.js (MIT). Lens figures from Google's Cardboard viewer profile. This project is not affiliated with or
+endorsed by Google or any other company whose software or hardware it uses.
+
+Released under the MIT licence (see [LICENSE](LICENSE)).
