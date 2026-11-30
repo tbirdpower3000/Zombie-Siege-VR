@@ -69,7 +69,7 @@
   let scene, camera, renderer, stereo, zombies = [], particles = [];
   let wave = 1, health = 100, ammo = 12, reserve = 48, score = 0, kills = 0;
   let lastSpawn = 0, waveKills = 0, waveGoal = 6;
-  let cross, hud, raycaster, clock, audio;
+  let cross, hud, raycaster, clock, audio, head;
   let reloadEnd = 0, hitFlash = 0, statusText = '', statusUntil = 0;
 
   document.querySelectorAll('input[name="aim"]').forEach(r => r.onchange = () => aimMode = r.value);
@@ -104,6 +104,13 @@
     stereo.eyeSep = .064;
     raycaster = new THREE.Raycaster();
     clock = new THREE.Clock();
+    if (window.VRE && VRE.head) {
+      head = VRE.head({
+        camera:camera,
+        el:renderer.domElement,
+        onTap:()=>{ if(running) fire(); }
+      });
+    }
 
     const ground = new THREE.Mesh(new THREE.CircleGeometry(36,36), new THREE.MeshStandardMaterial({color:0x192019,roughness:1}));
     ground.rotation.x = -Math.PI/2; ground.position.y = -1.5; scene.add(ground);
@@ -301,18 +308,25 @@
       update(dt,now);
       const w=game.clientWidth,h=game.clientHeight;
       renderer.setSize(w,h,false); camera.aspect=w/h; camera.updateProjectionMatrix();
-      renderer.clear();
-      if (window.VRE && VRE.eyes) VRE.eyes(camera);
+      if(head) head.apply();
       const stereoMode = window.matchMedia('(orientation: landscape)').matches;
-      if (stereoMode) {
+      if (window.VRE && VRE.eyes) {
+        VRE.eyes({
+          renderer:renderer,
+          scene:scene,
+          camera:camera,
+          stereo:stereo,
+          lens:{on:false},
+          lensRender:()=>{},
+          both:stereoMode
+        },w,h);
+      } else if(stereoMode) {
         stereo.update(camera);
         renderer.setScissorTest(true);
         renderer.setScissor(0,0,w/2,h); renderer.setViewport(0,0,w/2,h);
-        camera.position.copy(stereo.cameraL.position); camera.quaternion.copy(stereo.cameraL.quaternion);
-        renderer.render(scene,camera);
+        renderer.render(scene,stereo.cameraL);
         renderer.setScissor(w/2,0,w/2,h); renderer.setViewport(w/2,0,w/2,h);
-        camera.position.copy(stereo.cameraR.position); camera.quaternion.copy(stereo.cameraR.quaternion);
-        renderer.render(scene,camera);
+        renderer.render(scene,stereo.cameraR);
         renderer.setScissorTest(false);
       } else {
         renderer.setViewport(0,0,w,h); renderer.render(scene,camera);
@@ -325,6 +339,7 @@
     if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(()=>{});
     if(scene) { while(game.firstChild) game.removeChild(game.firstChild); scene=null; }
     initScene();
+    if(head) head.ask();
     health=100;ammo=12;reserve=48;score=0;kills=0;wave=1;waveKills=0;zombies=[];particles=[];
     startWave(); running=true;
     requestAnimationFrame(render);
