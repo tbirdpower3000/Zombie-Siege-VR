@@ -11,7 +11,7 @@ Nothing to install and no account. The game is built on the shared [VR Portal en
 without leaving the viewer. The camera is used only to find your hands, on the phone, and only if you leave "Use
 your hands" on.
 
-> **Status:** version 1.2.2. Checked in a desktop browser; not yet confirmed on a phone in a viewer.
+> **Status:** version 1.2.3. Checked in a desktop browser; not yet confirmed on a phone in a viewer.
 
 ## Play
 
@@ -36,6 +36,10 @@ the phone sideways and put it in the viewer.
 
 ## Versions
 
+- **1.2.3** (30 Nov 2026): the hand is followed by the shared engine's new hand tracks, which keep hold of it from
+  one look to the next and decide whether it is the right or the left from the lean of the arm and the hand
+  tracker's own label, not only from which side of the picture it is on. Each round's record says which hand held
+  the gun and whether the tracker changed its mind.
 - **1.2.2** (30 Nov 2026): the gun is held by an arm. A forearm is drawn running back from the gun the way your own
   does, and which hand it is (right or left) is read from the arm's lean rather than from which side of the picture
   the hand is on, so a hand reaching across is not mistaken for the other one. 19 checks.

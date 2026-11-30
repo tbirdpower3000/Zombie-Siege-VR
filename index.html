@@ -71,7 +71,7 @@
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
-  const VERSION = '1.2.2';
+  const VERSION = '1.2.3';
   $('ver').textContent = 'v' + VERSION;
   const say = (t) => { $('status').textContent = t; };
   // the shared VR engine (the VR-Portal repository) must have loaded; without it nothing below can run
@@ -268,7 +268,8 @@
   // camera's picture is where its gun points in the view, a little further out than the hand really is so the arm can
   // stay low and near the body. Each gun has its own crosshair, fires on its own hand's pinch, and fires by itself
   // when its crosshair is held on a zombie. Both guns draw on the one magazine.
-  const cursors = VRE.handCursors({ point: 9 });
+  const TRACKS = !!VRE.handTracks; /* (engine 1.18.0: each hand followed and known as left or right by its arm and the hand finder's label, not only by its side of the picture. An older copy of the engine, still held by the phone, has only the cursors.) */
+  const cursors = TRACKS ? VRE.handTracks() : VRE.handCursors({ point: 9 });
   const AIM_HALF = 0.62, AIM_GAIN = 1.3; /* (half the camera picture's long side, as a slope: about 32 degrees; and how much further the gun swings than the hand) */
   const AIM_LEVEL = 0.64, AIM_MAX = Math.tan(21 * D); /* (a hand this far down the camera's picture aims level, so the arms can hang low; and a gun never points further than 21 degrees from the middle of the view, where the lenses would hide it) */
   const gunPaint = { metal: new THREE.MeshLambertMaterial({ color: 0x5c6670, map: pix(0.5) }), grip: new THREE.MeshLambertMaterial({ color: 0x86603a, map: pix(0.5) }), flash: new THREE.MeshBasicMaterial({ color: 0xffd98a, depthTest: false, transparent: true }) };
@@ -335,14 +336,15 @@
     lastAt = lm ? { x: lm[9].x, y: lm[9].y } : null;
     S.handLooks++; S.handSeen = !!lm; if (lm) S.handFound++; if (all.length > 1) S.handBoth++;
     if (!S.gunsOn) { if (pinchFeed(lm ? (w && w.length >= 21 ? w : lm) : null)) { S.pinches++; press(); } return; }
+    const hd = (res && (res.handednesses || res.handedness)) || [], seenH = AKIMBO ? hd : hd[pi] ? [hd[pi]] : [];
     const seen = AKIMBO ? all : lm ? [lm] : [], seenW = AKIMBO ? wl : w ? [w] : []; /* (one gun: only the hand being followed is passed on, so a second hand in view does nothing) */
-    cursors.feed(seen, now);
+    cursors.feed(seen, now, seenH);
     if (!AKIMBO && cursors.L.ok !== cursors.R.ok) { const on = cursors.L.ok ? cursors.L : cursors.R, off = on === cursors.L ? cursors.R : cursors.L; off.t = -1e9; } /* (and it is never two guns for a moment while the hand crosses from one side to the other) */
     for (let i = 0; i < 2; i++) {
       if (guns[i].hand) S.handWas = guns[i].hand; /* (which hand held the gun, for the round's record) */
       const gun = guns[i], c = gun.c, pts = c.ok ? (seenW[c.i] && seenW[c.i].length >= 21 ? seenW[c.i] : seen[c.i]) : null;
       if (c.ok && seen[c.i]) { const h = seen[c.i], k = gun.hand ? 0.35 : 1, cs = Math.cos(S.rz), sn = Math.sin(S.rz), ax = h[0].x - h[9].x, ay = (h[0].y - h[9].y) / (vid.videoWidth && vid.videoHeight ? vid.videoWidth / vid.videoHeight : 16 / 9); /* (wrist against knuckle, in the picture, turned with it when the phone's rotation is locked) */
-        gun.lean += (ax * cs + ay * sn - gun.lean) * k; gun.drop += (ay * cs - ax * sn - gun.drop) * k; gun.hand = armSide(gun.hand, gun.lean); }
+        gun.lean += (ax * cs + ay * sn - gun.lean) * k; gun.drop += (ay * cs - ax * sn - gun.drop) * k; gun.hand = TRACKS ? gun.side : armSide(gun.hand, gun.lean); } /* (which hand: the track's own name, where the engine has tracks) */
       if (pinchFeed(pts, gun.pin)) { S.pinches++; if (S.phase === 'play') fire('pinch', gun); else press(); }
     }
   }
@@ -390,7 +392,7 @@
     S.phase = 'over'; S.endAt = now; note.visible = false; hud.visible = false; setHold(0);
     while (zombies.length) removeZombie(zombies[0]);
     const cleared = S.wave - 1, all = store.get('zombieVRRounds', []), best = all.reduce((m, r) => Math.max(m, r.score || 0), 0);
-    all.push({ t: new Date().toISOString().slice(0, 16), ver: VERSION, waves: cleared, score: S.score, kills: S.kills, shots: S.shots, hits: S.hits, secs: Math.round((now - S.t0) / 1000), fps: perf.ft ? Math.round(1000 / perf.ft) : 0, screen: innerWidth + 'x' + innerHeight, inside: !!VRE.host, pinch: S.pinchOn, guns: S.gunsOn, bothPct: S.handLooks ? Math.round((100 * S.handBoth) / S.handLooks) : 0, gunShots: [guns[0].shots, guns[1].shots], hand: S.handWas, handPct: S.handLooks ? Math.round((100 * S.handFound) / S.handLooks) : 0, pinches: S.pinches });
+    all.push({ t: new Date().toISOString().slice(0, 16), ver: VERSION, waves: cleared, score: S.score, kills: S.kills, shots: S.shots, hits: S.hits, secs: Math.round((now - S.t0) / 1000), fps: perf.ft ? Math.round(1000 / perf.ft) : 0, screen: innerWidth + 'x' + innerHeight, inside: !!VRE.host, pinch: S.pinchOn, guns: S.gunsOn, bothPct: S.handLooks ? Math.round((100 * S.handBoth) / S.handLooks) : 0, gunShots: [guns[0].shots, guns[1].shots], hand: S.handWas, tracks: TRACKS, handedOver: TRACKS ? cursors.swaps - S.swaps0 : 0, handPct: S.handLooks ? Math.round((100 * S.handFound) / S.handLooks) : 0, pinches: S.pinches });
     store.set('zombieVRRounds', all.slice(-200));
     VRE.drawText(panel, [S.score > best && all.length > 1 ? 'New best!' : 'Overrun', 'Waves cleared: ' + cleared + '   Score: ' + S.score, 'Zombies stopped: ' + S.kills + '   Hits: ' + (S.shots ? Math.round((100 * S.hits) / S.shots) : 0) + '%', 'Look here, or fire, to play again']);
     // the board stands where you are looking now, level, so nobody has to hunt for it
@@ -466,7 +468,7 @@
     // motion: an iPhone asks once, and only from a button press
     if ((await head.ask()) === 'refused') say('Motion was not allowed, so drag the picture to look around.'); else say('');
     // pinch to fire: the camera, then the hand finder. If either cannot be had the game goes on without, and says why.
-    S.pinchOn = $('pinchFire').checked; S.why = ''; S.handLooks = S.handFound = S.handBoth = S.pinches = 0; pin.on = false; pin.n = 0; cursors.reset(); lastAt = null; guns[0].shots = guns[1].shots = 0; S.handWas = '';
+    S.pinchOn = $('pinchFire').checked; S.why = ''; S.handLooks = S.handFound = S.handBoth = S.pinches = 0; pin.on = false; pin.n = 0; cursors.reset(); lastAt = null; guns[0].shots = guns[1].shots = 0; S.handWas = ''; S.swaps0 = cursors.swaps || 0;
     if (S.pinchOn && !S.stream) { try { S.stream = await startCamera(); } catch (e) { S.stream = null; S.pinchOn = false; S.why = 'No camera (' + ((e && e.name) || 'error') + '): fire by holding your aim or with the button.'; } }
     if (S.pinchOn && !hands.lm) { say('Loading the hand tracker…'); try { await hands.loadHands(); } catch (e) { S.pinchOn = false; S.why = 'The hand tracker could not be loaded: fire by holding your aim or with the button.'; } }
     S.gunsOn = S.pinchOn && $('handGuns').checked;
@@ -515,7 +517,7 @@
   drawRounds();
 
   // for checks: read the state, point the head, place a zombie, fire
-  window.__zombie = { armSide, AKIMBO, TALL, guns, cursors, aimedGun, pin, pinchFeed, hands, handSys, groundAt, SEA_Y, ISLE, SHORE, rings, clearField() { while (zombies.length) removeZombie(zombies[0]); }, VERSION, S, STEREO, camera, lens, perf, snd, zombies, hud, note, panel, cross, holdRing, ARC, REACH, MAG, spawnAt, fire, press, reload, aimed, newRound, look(rightDeg, upDeg) { head.test.look(-rightDeg, upDeg); } /* (degrees to the right of straight ahead, and above level: the same way round as spawnAt) */ };
+  window.__zombie = { TRACKS, armSide, AKIMBO, TALL, guns, cursors, aimedGun, pin, pinchFeed, hands, handSys, groundAt, SEA_Y, ISLE, SHORE, rings, clearField() { while (zombies.length) removeZombie(zombies[0]); }, VERSION, S, STEREO, camera, lens, perf, snd, zombies, hud, note, panel, cross, holdRing, ARC, REACH, MAG, spawnAt, fire, press, reload, aimed, newRound, look(rightDeg, upDeg) { head.test.look(-rightDeg, upDeg); } /* (degrees to the right of straight ahead, and above level: the same way round as spawnAt) */ };
 })();
 </script>
 </body>
