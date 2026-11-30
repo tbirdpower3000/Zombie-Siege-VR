@@ -16,7 +16,7 @@ server of its own. This page says what the game uses, what it keeps, and which o
 ## Camera
 
 With "Use your hands" switched on, and with your permission, the page uses the phone's rear camera. A hand-tracking
-library (Google MediaPipe) runs inside your browser to find your hands, so that each can aim a gun and a pinch can
+library (Google MediaPipe) runs inside your browser to find your hand, so that it can aim a gun and a pinch can
 fire it. Each picture is examined on the phone and then discarded. No picture or video is sent, recorded or saved.
 Leaving the game switches the camera off.
 
@@ -31,7 +31,7 @@ After each round a short record is saved in your browser's local storage (`zombi
 time, the game's version, waves cleared, score, zombies stopped, shots and hits, how long the round lasted, the
 frame rate, the screen size, whether it was played inside the VR Portal home, whether hands were used, how often a
 hand or both hands were found, and how many pinches and shots each hand made. Your choices on the start page (hold
-to fire, use your hands, hands as guns, sound) and the lens fitting are saved too.
+to fire, use your hands, hand as a gun, sound) and the lens fitting are saved too.
 
 These stay in that browser. **Clear** on the start page deletes the rounds. **Copy results** puts them on your
 clipboard only when you press it.

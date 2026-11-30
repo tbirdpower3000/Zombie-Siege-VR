@@ -1,8 +1,8 @@
 # Zombie Siege VR
 
 Hold a small tropical island against zombies wading up out of the sea, in VR, for a phone in a Google Cardboard
-viewer, played in the browser. They come from in front of you. Aim by looking, or hold your hands out: each hand
-becomes a gun, and two hands give you two.
+viewer, played in the browser. They come from in front of you. Aim by looking, or hold a hand out: it
+becomes a gun, aimed by moving your hand.
 
 **[Play Zombie Siege VR](https://tbirdpower3000.github.io/Zombie-Siege-VR/)** · [Privacy](PRIVACY.md) · [Safety and disclaimer](DISCLAIMER.md) · [VR Portal](https://github.com/tbirdpower3000/VR-Portal)
 
@@ -11,7 +11,7 @@ Nothing to install and no account. The game is built on the shared [VR Portal en
 without leaving the viewer. The camera is used only to find your hands, on the phone, and only if you leave "Use
 your hands" on.
 
-> **Status:** version 1.2.0. Checked in a desktop browser; not yet confirmed on a phone in a viewer.
+> **Status:** version 1.2.2. Checked in a desktop browser; not yet confirmed on a phone in a viewer.
 
 ## Play
 
@@ -19,10 +19,10 @@ Open <https://tbirdpower3000.github.io/Zombie-Siege-VR/> on the phone, press **S
 the phone sideways and put it in the viewer.
 
 - **Aim** by looking: the crosshair is the middle of your view.
-- **Hands as guns:** with "Use your hands" and "Your hands are guns" on, hold a hand out in front of the viewer and
-  a gun appears for it, with its own crosshair, aimed by moving that hand. Hold out both hands for two guns. Touch
-  thumb to index finger to fire that hand's gun; a gun's crosshair held on a zombie fires by itself too. Both guns
-  draw on the one magazine. With "Your hands are guns" off, a pinch fires where you are looking.
+- **Your hand as a gun:** with "Use your hands" and "Your hand is a gun" on, hold a hand out in front of the viewer
+  and a gun appears for it, with its own crosshair, aimed by moving that hand. Touch thumb to index finger to fire;
+  the gun's crosshair held on a zombie fires by itself too. With "Your hand is a gun" off, a pinch fires where you
+  are looking.
 - **Fire** by keeping the crosshair on a zombie for a moment (a ring fills, then it fires), or with the viewer's
   button, which is a tap on the screen. "Hold your aim to fire" can be switched off on the start page.
 - **Zombies** start out in the sea, under the water, and wade up the beach from in front, within about sixty degrees
@@ -36,6 +36,11 @@ the phone sideways and put it in the viewer.
 
 ## Versions
 
+- **1.2.2** (30 Nov 2026): the gun is held by an arm. A forearm is drawn running back from the gun the way your own
+  does, and which hand it is (right or left) is read from the arm's lean rather than from which side of the picture
+  the hand is on, so a hand reaching across is not mistaken for the other one. 19 checks.
+- **1.2.1** (30 Nov 2026): one gun. A single hand is followed and gives a single gun; a second hand in view does
+  nothing. The two-gun part of 1.2.0 is kept in the code, switched off.
 - **1.2.0** (30 Nov 2026): the island, and hands as guns. You stand on a small tropical island and the zombies wade
   up out of the sea; what is under the water cannot be hit. Each hand held out in front of the viewer becomes a gun
   with its own crosshair, aimed by that hand and fired by its pinch or by holding its aim on a zombie, and two hands

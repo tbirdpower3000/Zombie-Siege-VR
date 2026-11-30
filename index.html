@@ -41,7 +41,7 @@
   <div class="card">
     <label class="opt"><input type="checkbox" id="holdFire" checked /><span><b>Hold your aim to fire</b><br /><span class="muted">Keep the crosshair on a zombie for a moment and it fires by itself. The viewer's button (a tap on the screen) always fires too.</span></span></label>
     <label class="opt"><input type="checkbox" id="pinchFire" checked /><span><b>Use your hands</b><br /><span class="muted">Hold a hand out in front of the viewer and touch thumb to index finger: each pinch is a shot. Uses the phone's rear camera, which the viewer must leave uncovered.</span></span></label>
-    <label class="opt"><input type="checkbox" id="handGuns" checked /><span><b>Your hands are guns</b><br /><span class="muted">Each hand in view becomes a gun with its own crosshair, aimed by moving that hand. Hold out both hands for two guns. With this off, a pinch fires where you are looking.</span></span></label>
+    <label class="opt"><input type="checkbox" id="handGuns" checked /><span><b>Your hand is a gun</b><br /><span class="muted">A hand held out in view becomes a gun with its own crosshair, aimed by moving that hand. With this off, a pinch fires where you are looking.</span></span></label>
     <label class="opt"><input type="checkbox" id="sound" checked /><span><b>Sound</b><br /><span class="muted">On an iPhone the ring switch must be on.</span></span></label>
     <label class="opt"><input type="checkbox" id="lensOn" checked /><span><b>Fit the picture to the lenses</b><br /><span class="muted">Shapes and places each eye's picture for a Google Cardboard (2015) viewer.</span></span></label>
     <label class="opt" for="lensSize"><span style="flex:1"><b>Picture size</b> <output id="lensSizeO">100%</output><br /><input type="range" id="lensSize" min="80" max="125" step="1" value="100" style="width:100%" /><br /><span class="muted">Leave at 100% unless the picture looks too large or too small in the viewer.</span></span></label>
@@ -49,7 +49,7 @@
     <p class="muted" id="status" role="status"></p>
   </div>
   <h2>How to play</h2>
-  <p class="muted">Press Start, turn the phone sideways and put it in the viewer. Look at a zombie to aim, or hold a hand out and move it to aim that hand's gun; pinch, hold your aim, or press the viewer's button to fire. A zombie still under the water cannot be hit: wait for it to wade up. A zombie takes two hits at first and more in later waves. Clear a wave to start the next: each has more zombies, and they come faster. One that reaches you costs you health. When the magazine is empty it reloads by itself. On a computer: drag to look, click or press Space to fire, R to reload.</p>
+  <p class="muted">Press Start, turn the phone sideways and put it in the viewer. Look at a zombie to aim, or hold a hand out and move it to aim its gun; pinch, hold your aim, or press the viewer's button to fire. A zombie still under the water cannot be hit: wait for it to wade up. A zombie takes two hits at first and more in later waves. Clear a wave to start the next: each has more zombies, and they come faster. One that reaches you costs you health. When the magazine is empty it reloads by itself. On a computer: drag to look, click or press Space to fire, R to reload.</p>
   <h2>Your rounds</h2>
   <pre id="rounds" class="muted">No rounds yet.</pre>
   <p><button id="copy">Copy results</button> <button id="clear">Clear</button></p>
@@ -71,7 +71,7 @@
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
-  const VERSION = '1.2.0';
+  const VERSION = '1.2.2';
   $('ver').textContent = 'v' + VERSION;
   const say = (t) => { $('status').textContent = t; };
   // the shared VR engine (the VR-Portal repository) must have loaded; without it nothing below can run
@@ -247,7 +247,8 @@
   // the hand's own size, closing below 0.3 and opening above 0.48, and a change must be seen twice running: the same
   // rule as the home's.
   const { startCamera } = VRE.camera({ vid, plainKey: 'zombieVRPlainCam', info: { set cam(v) { S.cam = v; }, set camFps(v) {}, set camWide(v) {}, set camLens(v) {} }, lens: VRE.lensChoice() });
-  const hands = VRE.hands({ vid, MP, count: 2 }), handSys = hands.handSys; /* (two hands, followed the way Fruit Slicer follows its two blades) */
+  const AKIMBO = false; /* (a gun for each hand, two at once: built and checked in 1.2.0, switched off by the owner for now. One hand, one gun.) */
+  const hands = VRE.hands({ vid, MP, count: AKIMBO ? 2 : 1 }), handSys = hands.handSys; /* (followed the way Fruit Slicer follows its blades) */
   const d3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
   const pin = { on: false, n: 0, ratio: 1 };
   // one sighting of the hand's 21 points (or none): says whether this sighting made a new pinch
@@ -272,14 +273,24 @@
   const AIM_LEVEL = 0.64, AIM_MAX = Math.tan(21 * D); /* (a hand this far down the camera's picture aims level, so the arms can hang low; and a gun never points further than 21 degrees from the middle of the view, where the lenses would hide it) */
   const gunPaint = { metal: new THREE.MeshLambertMaterial({ color: 0x5c6670, map: pix(0.5) }), grip: new THREE.MeshLambertMaterial({ color: 0x86603a, map: pix(0.5) }), flash: new THREE.MeshBasicMaterial({ color: 0xffd98a, depthTest: false, transparent: true }) };
   const gunShape = { barrel: new THREE.BoxGeometry(0.034, 0.042, 0.19), grip: new THREE.BoxGeometry(0.03, 0.085, 0.04), sight: new THREE.BoxGeometry(0.008, 0.012, 0.012), flash: new THREE.SphereGeometry(0.03, 8, 6) };
+  // The arm behind the gun. The camera sees where the wrist is as well as the knuckles, so the forearm is drawn running
+  // back from the gun the way the real one does: a right arm comes in from the lower right, a left arm from the lower
+  // left. Which hand it is, is read from that lean (the wrist to one side of the knuckles), which holds steady where
+  // "the hand on the left of the picture" does not: a right hand reaching across is still a right hand. A lean too
+  // slight to call leaves the answer as it was.
+  const armShape = new THREE.BoxGeometry(0.075, 0.075, 0.6); armShape.translate(0, 0, 0.3); /* (it runs back from the wrist) */
+  const armPaint = new THREE.MeshLambertMaterial({ color: 0xd9a57c, map: pix(0.5, 2) });
+  const armSide = (was, lean) => (lean > 0.03 ? 'R' : lean < -0.03 ? 'L' : was);
+  const BACK = new THREE.Vector3(0, 0, 1), armWay = new THREE.Vector3();
   function makeGun(side) {
     const g = new THREE.Group(), barrel = new THREE.Mesh(gunShape.barrel, gunPaint.metal), grip = new THREE.Mesh(gunShape.grip, gunPaint.grip), sight = new THREE.Mesh(gunShape.sight, gunPaint.metal), flash = new THREE.Mesh(gunShape.flash, gunPaint.flash);
     barrel.position.set(0, 0, -0.05); grip.position.set(0, -0.058, 0.02); grip.rotation.x = 0.28; sight.position.set(0, 0.027, -0.135); flash.position.set(0, 0, -0.17); flash.visible = false; flash.renderOrder = 42;
     g.add(barrel, grip, sight, flash); g.scale.setScalar(1.3); g.visible = false; camera.add(g);
+    const arm = new THREE.Mesh(armShape, armPaint); arm.visible = false; camera.add(arm);
     const mat = new THREE.MeshBasicMaterial({ color: 0x6fb7ff, side: THREE.DoubleSide, depthTest: false, transparent: true });
     const x = new THREE.Group(), ring = new THREE.Mesh(new THREE.RingGeometry(0.025, 0.033, 28), mat), dot = new THREE.Mesh(new THREE.CircleGeometry(0.006, 12), mat), hold = new THREE.Mesh(new THREE.RingGeometry(0.038, 0.046, 32, 1, 0, 0.001), new THREE.MeshBasicMaterial({ color: 0xffc45d, side: THREE.DoubleSide, depthTest: false, transparent: true }));
     ring.renderOrder = dot.renderOrder = 40; hold.renderOrder = 41; hold.visible = false; x.add(ring, dot, hold); x.visible = false; camera.add(x);
-    return { side, c: cursors[side], g, flash, x, mat, hold, holdShown: -1, dir: new THREE.Vector3(0, 0, -1), to: new THREE.Vector3(), live: false, pin: { on: false, n: 0, ratio: 1 }, aimOn: null, holdFrom: 0, holdSpan: HOLD_FIRST, flashUntil: 0, kick: 0, shots: 0 };
+    return { side, arm, lean: 0, drop: 0.2, hand: '', c: cursors[side], g, flash, x, mat, hold, holdShown: -1, dir: new THREE.Vector3(0, 0, -1), to: new THREE.Vector3(), live: false, pin: { on: false, n: 0, ratio: 1 }, aimOn: null, holdFrom: 0, holdSpan: HOLD_FIRST, flashUntil: 0, kick: 0, shots: 0 };
   }
   const guns = [makeGun('L'), makeGun('R')];
   const gunHold = (gun, f) => { const k = Math.round(f * 16); if (k === gun.holdShown) return; gun.holdShown = k; gun.hold.visible = k > 0; if (k > 0) { gun.hold.geometry.dispose(); gun.hold.geometry = new THREE.RingGeometry(0.038, 0.046, 32, 1, Math.PI / 2, -Math.PI * 2 * (k / 16)); } };
@@ -290,8 +301,8 @@
     for (let i = 0; i < 2; i++) {
       const gun = guns[i], c = gun.c, was = gun.live;
       gun.live = S.gunsOn && now - c.t < 350; /* (a hand missed for a look or two keeps its gun; one gone a third of a second loses it) */
-      gun.g.visible = gun.x.visible = gun.live;
-      if (!gun.live) { gun.aimOn = null; gunHold(gun, 0); gun.pin.on = false; gun.pin.n = 0; continue; }
+      gun.g.visible = gun.x.visible = gun.arm.visible = gun.live;
+      if (!gun.live) { gun.hand = ''; gun.aimOn = null; gunHold(gun, 0); gun.pin.on = false; gun.pin.n = 0; continue; }
       any = true;
       cursors.at(c, now, uv);
       const va = vid.videoWidth && vid.videoHeight ? vid.videoWidth / vid.videoHeight : 16 / 9, cs = Math.cos(S.rz), sn = Math.sin(S.rz);
@@ -303,6 +314,9 @@
       gun.kick = Math.max(0, gun.kick - dt * 9);
       gun.g.position.copy(gun.dir).multiplyScalar(0.6 - gun.kick * 0.03); gun.g.position.y -= 0.1; /* (the gun is held under its line of aim, so it does not hide what it points at, and its top is seen) */
       gq.setFromUnitVectors(AHEAD, gun.to.copy(gun.x.position).sub(gun.g.position).normalize()); gun.g.quaternion.copy(gq); gun.g.rotateX(gun.kick * 0.35); /* (pointed at its own crosshair) */
+      /* (the forearm: from the grip, back toward you and down, leaning to the side the real arm comes from) */
+      gun.arm.position.copy(gun.g.position); gun.arm.position.y -= 0.075;
+      armWay.set(Math.max(-0.6, Math.min(0.6, gun.lean * 2.2)), -Math.max(0.15, Math.min(0.7, gun.drop * 2.2)), 0.75).normalize(); gq.setFromUnitVectors(BACK, armWay); gun.arm.quaternion.copy(gq);
       gun.flash.visible = now < gun.flashUntil;
       if (now > gun.flashUntil) gun.mat.color.setHex(0x6fb7ff);
     }
@@ -321,9 +335,14 @@
     lastAt = lm ? { x: lm[9].x, y: lm[9].y } : null;
     S.handLooks++; S.handSeen = !!lm; if (lm) S.handFound++; if (all.length > 1) S.handBoth++;
     if (!S.gunsOn) { if (pinchFeed(lm ? (w && w.length >= 21 ? w : lm) : null)) { S.pinches++; press(); } return; }
-    cursors.feed(all, now);
+    const seen = AKIMBO ? all : lm ? [lm] : [], seenW = AKIMBO ? wl : w ? [w] : []; /* (one gun: only the hand being followed is passed on, so a second hand in view does nothing) */
+    cursors.feed(seen, now);
+    if (!AKIMBO && cursors.L.ok !== cursors.R.ok) { const on = cursors.L.ok ? cursors.L : cursors.R, off = on === cursors.L ? cursors.R : cursors.L; off.t = -1e9; } /* (and it is never two guns for a moment while the hand crosses from one side to the other) */
     for (let i = 0; i < 2; i++) {
-      const gun = guns[i], c = gun.c, pts = c.ok ? (wl[c.i] && wl[c.i].length >= 21 ? wl[c.i] : all[c.i]) : null;
+      if (guns[i].hand) S.handWas = guns[i].hand; /* (which hand held the gun, for the round's record) */
+      const gun = guns[i], c = gun.c, pts = c.ok ? (seenW[c.i] && seenW[c.i].length >= 21 ? seenW[c.i] : seen[c.i]) : null;
+      if (c.ok && seen[c.i]) { const h = seen[c.i], k = gun.hand ? 0.35 : 1, cs = Math.cos(S.rz), sn = Math.sin(S.rz), ax = h[0].x - h[9].x, ay = (h[0].y - h[9].y) / (vid.videoWidth && vid.videoHeight ? vid.videoWidth / vid.videoHeight : 16 / 9); /* (wrist against knuckle, in the picture, turned with it when the phone's rotation is locked) */
+        gun.lean += (ax * cs + ay * sn - gun.lean) * k; gun.drop += (ay * cs - ax * sn - gun.drop) * k; gun.hand = armSide(gun.hand, gun.lean); }
       if (pinchFeed(pts, gun.pin)) { S.pinches++; if (S.phase === 'play') fire('pinch', gun); else press(); }
     }
   }
@@ -371,7 +390,7 @@
     S.phase = 'over'; S.endAt = now; note.visible = false; hud.visible = false; setHold(0);
     while (zombies.length) removeZombie(zombies[0]);
     const cleared = S.wave - 1, all = store.get('zombieVRRounds', []), best = all.reduce((m, r) => Math.max(m, r.score || 0), 0);
-    all.push({ t: new Date().toISOString().slice(0, 16), ver: VERSION, waves: cleared, score: S.score, kills: S.kills, shots: S.shots, hits: S.hits, secs: Math.round((now - S.t0) / 1000), fps: perf.ft ? Math.round(1000 / perf.ft) : 0, screen: innerWidth + 'x' + innerHeight, inside: !!VRE.host, pinch: S.pinchOn, guns: S.gunsOn, bothPct: S.handLooks ? Math.round((100 * S.handBoth) / S.handLooks) : 0, gunShots: [guns[0].shots, guns[1].shots], handPct: S.handLooks ? Math.round((100 * S.handFound) / S.handLooks) : 0, pinches: S.pinches });
+    all.push({ t: new Date().toISOString().slice(0, 16), ver: VERSION, waves: cleared, score: S.score, kills: S.kills, shots: S.shots, hits: S.hits, secs: Math.round((now - S.t0) / 1000), fps: perf.ft ? Math.round(1000 / perf.ft) : 0, screen: innerWidth + 'x' + innerHeight, inside: !!VRE.host, pinch: S.pinchOn, guns: S.gunsOn, bothPct: S.handLooks ? Math.round((100 * S.handBoth) / S.handLooks) : 0, gunShots: [guns[0].shots, guns[1].shots], hand: S.handWas, handPct: S.handLooks ? Math.round((100 * S.handFound) / S.handLooks) : 0, pinches: S.pinches });
     store.set('zombieVRRounds', all.slice(-200));
     VRE.drawText(panel, [S.score > best && all.length > 1 ? 'New best!' : 'Overrun', 'Waves cleared: ' + cleared + '   Score: ' + S.score, 'Zombies stopped: ' + S.kills + '   Hits: ' + (S.shots ? Math.round((100 * S.hits) / S.shots) : 0) + '%', 'Look here, or fire, to play again']);
     // the board stands where you are looking now, level, so nobody has to hunt for it
@@ -447,7 +466,7 @@
     // motion: an iPhone asks once, and only from a button press
     if ((await head.ask()) === 'refused') say('Motion was not allowed, so drag the picture to look around.'); else say('');
     // pinch to fire: the camera, then the hand finder. If either cannot be had the game goes on without, and says why.
-    S.pinchOn = $('pinchFire').checked; S.why = ''; S.handLooks = S.handFound = S.handBoth = S.pinches = 0; pin.on = false; pin.n = 0; cursors.reset(); lastAt = null; guns[0].shots = guns[1].shots = 0;
+    S.pinchOn = $('pinchFire').checked; S.why = ''; S.handLooks = S.handFound = S.handBoth = S.pinches = 0; pin.on = false; pin.n = 0; cursors.reset(); lastAt = null; guns[0].shots = guns[1].shots = 0; S.handWas = '';
     if (S.pinchOn && !S.stream) { try { S.stream = await startCamera(); } catch (e) { S.stream = null; S.pinchOn = false; S.why = 'No camera (' + ((e && e.name) || 'error') + '): fire by holding your aim or with the button.'; } }
     if (S.pinchOn && !hands.lm) { say('Loading the hand tracker…'); try { await hands.loadHands(); } catch (e) { S.pinchOn = false; S.why = 'The hand tracker could not be loaded: fire by holding your aim or with the button.'; } }
     S.gunsOn = S.pinchOn && $('handGuns').checked;
@@ -496,7 +515,7 @@
   drawRounds();
 
   // for checks: read the state, point the head, place a zombie, fire
-  window.__zombie = { TALL, guns, cursors, aimedGun, pin, pinchFeed, hands, handSys, groundAt, SEA_Y, ISLE, SHORE, rings, clearField() { while (zombies.length) removeZombie(zombies[0]); }, VERSION, S, STEREO, camera, lens, perf, snd, zombies, hud, note, panel, cross, holdRing, ARC, REACH, MAG, spawnAt, fire, press, reload, aimed, newRound, look(rightDeg, upDeg) { head.test.look(-rightDeg, upDeg); } /* (degrees to the right of straight ahead, and above level: the same way round as spawnAt) */ };
+  window.__zombie = { armSide, AKIMBO, TALL, guns, cursors, aimedGun, pin, pinchFeed, hands, handSys, groundAt, SEA_Y, ISLE, SHORE, rings, clearField() { while (zombies.length) removeZombie(zombies[0]); }, VERSION, S, STEREO, camera, lens, perf, snd, zombies, hud, note, panel, cross, holdRing, ARC, REACH, MAG, spawnAt, fire, press, reload, aimed, newRound, look(rightDeg, upDeg) { head.test.look(-rightDeg, upDeg); } /* (degrees to the right of straight ahead, and above level: the same way round as spawnAt) */ };
 })();
 </script>
 </body>
