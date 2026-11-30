@@ -85,7 +85,7 @@
     ctx.fillText(text, canvas.width / 2, canvas.height / 2);
     const texture = new THREE.CanvasTexture(canvas);
     texture.minFilter = THREE.LinearFilter;
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.8,.45), new THREE.MeshBasicMaterial({ map:texture, transparent:true, depthTest:false }));
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(3.8,.55), new THREE.MeshBasicMaterial({ map:texture, transparent:true, depthTest:false }));
     mesh.renderOrder = 30;
     return mesh;
   }
