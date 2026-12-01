@@ -148,6 +148,17 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol;
         const box = document.getElementById('forgive'); return { edgeDeg, modelDeg, dist: +dist.toFixed(1), off, oneHit, three: on.three, centre: on.centre, box: !!box && box.checked === false, kept: VRE.store.get('zombieVRForgive', null), effort: G.effort ? G.effort.get() : null, crossOk }; });
       ok('Forgiving shots (1.6.0): off unless chosen, and off a line a degree past a zombie misses; on, that line hits the zombie, a line three degrees past still misses, and a line through the middle hits as before; the round counts the arm\'s effort while a hand is in view',
         fg.box && fg.off.exact === false && fg.off.one === false && fg.oneHit && fg.three === false && fg.centre && fg.effort && fg.effort.looks > 0 && fg.effort.handSecs >= 1, JSON.stringify(fg));
+      // (1.7.0) Aim from where my hand rests: off, a hand held low aims down; on, where it settles is level and straight ahead, and a move up from there aims up
+      const rest = await Z(async () => { const G = window.__zombie, S = G.S, F = window.__fake, wait = (ms) => new Promise((r) => setTimeout(r, ms)); G.clearField(); G.look(0, 0);
+        const H = G.hands; F.cropOf = (src) => (H.roi && src === H.roi.cv ? { l: H.roi.lUsed, t: H.roi.tUsed, s: H.roi.sUsed } : { l: 0, t: 0, s: 1 }); F.real = true; F.on = true;
+        const deg = (g) => [+(Math.atan2(g.dir.x, -g.dir.z) * 57.3).toFixed(1), +(Math.asin(g.dir.y) * 57.3).toFixed(1)], live = () => G.guns.find((g) => g.live);
+        const box = document.getElementById('restAim'), was = S.rest; S.rest = false; F.hs = [{ x: 0.62, y: 0.82 }]; await wait(1600); const off = live() ? deg(live()) : null;
+        F.hs = null; await wait(700); G.guns.forEach((g) => { g.rest = null; }); Object.keys(G.restKept).forEach((k) => delete G.restKept[k]); S.rest = true;
+        F.hs = [{ x: 0.62, y: 0.82 }]; await wait(2200); const g = live(), on = g ? deg(g) : null, settled = g && g.rest ? g.rest.map((x) => +x.toFixed(2)) : null;
+        F.hs[0].y = 0.72; await wait(900); const up = g ? deg(g) : null; F.hs = null; F.real = false; await wait(700); S.rest = was;
+        return { box: !!box && box.checked === false, off, on, up, settled }; });
+      ok('Aim from where my hand rests (1.7.0): off unless chosen, and off a hand held low and to the right aims down and to the right; on, where that hand settles is level and straight ahead, and a move up from there aims up',
+        rest.box && rest.off && rest.off[1] < -5 && rest.off[0] > 2 && rest.on && Math.abs(rest.on[1]) < 2 && Math.abs(rest.on[0]) < 2 && rest.up && rest.up[1] > rest.on[1] + 3, JSON.stringify(rest));
       const arm = await Z(async () => { const G = window.__zombie, wait = (ms) => new Promise((r) => setTimeout(r, ms)); window.__fake.on = false; await wait(700); const none = G.guns.filter((g) => g.arm.visible).length; window.__fake.on = true; await wait(900); const gun = G.guns.find((g) => g.live); if (!gun) return { none, live: 0 };
         const far = new THREE.Vector3(0, 0, 0.6).applyQuaternion(gun.arm.quaternion); /* (the elbow end of the forearm, from the wrist) */
         const out = { none, live: 1, tracks: G.TRACKS, side: gun.side, sure: G.TRACKS ? +gun.c.sure.toFixed(2) : 1, shown: gun.arm.visible && gun.arm.parent === G.camera, hand: gun.hand, lean: +gun.lean.toFixed(2), far: far.toArray().map((v) => +v.toFixed(2)), rule: [G.armSide('', 0.2), G.armSide('', -0.2), G.armSide('R', -0.01), G.armSide('L', 0.01), G.armSide('R', -0.2)].join('') };

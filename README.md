@@ -11,7 +11,7 @@ Nothing to install and no account. The game is built on the shared [VR Portal en
 without leaving the viewer. The camera is used only to find your hands, on the phone, and only if you leave "Use
 your hands" on.
 
-> **Status:** version 1.6.0. Checked in a desktop browser; not yet confirmed on a phone in a viewer.
+> **Status:** version 1.7.0. Checked in a desktop browser; not yet confirmed on a phone in a viewer.
 
 ## Play
 
@@ -39,6 +39,12 @@ the phone sideways and put it in the viewer.
 
 ## Versions
 
+- **1.7.0** (1 Dec 2026): Aim from where my hand rests, a choice on the start page (and "Aim from rest" on the
+  game's card in the VR Portal home), off unless chosen. The gun used to aim level with the hand 64% of the way down
+  the camera's picture, for everyone. Chosen, wherever your hand settles in its first second in view becomes level and
+  straight ahead, so the arm can rest wherever is easiest; that place then follows, slowly, where the hand spends its
+  time, only while the gun is still, not on a zombie and not pinched. It is kept for each hand, and each round's
+  record notes it. Not yet tried on a phone.
 - **1.6.0** (1 Dec 2026): Forgiving shots, a choice on the start page (and on the game's card in the VR Portal
   home), off unless chosen: a hand-gun shot whose line passes within a degree and a half of a zombie or a target
   still hits the nearest one. Nothing pulls the aim, and the head's own crosshair is never forgiving. On the range a
