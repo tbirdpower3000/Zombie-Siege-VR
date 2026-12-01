@@ -46,6 +46,7 @@
     <label class="opt"><input type="checkbox" id="sound" checked /><span><b>Sound</b><br /><span class="muted">On an iPhone the ring switch must be on.</span></span></label>
     <label class="opt"><input type="checkbox" id="lensOn" checked /><span><b>Fit the picture to the lenses</b><br /><span class="muted">Shapes and places each eye's picture for a Google Cardboard (2015) viewer.</span></span></label>
     <label class="opt" for="lensSize"><span style="flex:1"><b>Picture size</b> <output id="lensSizeO">100%</output><br /><input type="range" id="lensSize" min="80" max="125" step="1" value="100" style="width:100%" /><br /><span class="muted">Leave at 100% unless the picture looks too large or too small in the viewer.</span></span></label>
+    <label class="opt"><input type="checkbox" id="rangeMode" /><span><b>Target range</b><br /><span class="muted">No zombies: targets pop up on the island for sixty seconds. The nearer the middle you hit, the more it scores. Good practice for the hand gun. In the viewer, look at the sign off to your right to change between the range and the zombies.</span></span></label>
     <button class="primary" id="go">Start</button>
     <p class="muted" id="status" role="status"></p>
   </div>
@@ -72,7 +73,7 @@
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
-  const VERSION = '1.3.2';
+  const VERSION = '1.4.0';
   $('ver').textContent = 'v' + VERSION;
   const say = (t) => { $('status').textContent = t; };
   // the shared VR engine (the VR-Portal repository) must have loaded; without it nothing below can run
@@ -83,6 +84,7 @@
   const TOUCH = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
   const STEREO = Q.has('stereo') ? Q.get('stereo') !== '0' : TOUCH;
   const store = VRE.store;
+  const MODE = { range: /[?&]range=1/.test(location.search) || store.get('zombieVRRange', false) === true }; /* (the target range in place of the zombies: 1.4.0) */
   const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
   const LENT = !!VRE.host; /* running inside the VR Portal home, on its camera and its hand finder */
   const vid = (VRE.host && VRE.host.video) || $('vid');
@@ -372,10 +374,10 @@
   // ---------- aiming and firing ----------
   const ray = new THREE.Raycaster(), mid = new THREE.Vector2(0, 0);
   /* (the water hides what is under it, so a shot there is a miss: only a part above the surface can be hit) */
-  function aimed() { ray.setFromCamera(mid, camera); const hits = ray.intersectObjects(zombies, true); for (let i = 0; i < hits.length; i++) if (hits[i].point.y > SEA_Y) return { zombie: hits[i].object.userData.zombie, point: hits[i].point }; return null; }
+  function aimed() { ray.setFromCamera(mid, camera); const hits = ray.intersectObjects(S.range ? targets : zombies, true); for (let i = 0; i < hits.length; i++) if (hits[i].point.y > SEA_Y) return { zombie: hits[i].object.userData.zombie, point: hits[i].point }; return null; }
   /* (the same, along a gun's line of aim: a direction in the head's own frame) */
   const gunWay = new THREE.Vector3();
-  function aimedGun(gun) { camera.getWorldPosition(ray.ray.origin); ray.ray.direction.copy(gunWay.copy(gun.dir).transformDirection(camera.matrixWorld)); const hits = ray.intersectObjects(zombies, true); for (let i = 0; i < hits.length; i++) if (hits[i].point.y > SEA_Y) return { zombie: hits[i].object.userData.zombie, point: hits[i].point }; return null; }
+  function aimedGun(gun) { camera.getWorldPosition(ray.ray.origin); ray.ray.direction.copy(gunWay.copy(gun.dir).transformDirection(camera.matrixWorld)); const hits = ray.intersectObjects(S.range ? targets : zombies, true); for (let i = 0; i < hits.length; i++) if (hits[i].point.y > SEA_Y) return { zombie: hits[i].object.userData.zombie, point: hits[i].point }; return null; }
   let flashUntil = 0;
   function fire(how, gun) {
     if (S.phase !== 'play') return false;
@@ -391,6 +393,7 @@
     return !!a;
   }
   function damage(g, point, now) {
+    if (g.userData.range) return rangeHit(g, point, now);
     const u = g.userData; u.health--; u.hitUntil = now + 120; burst(point);
     if (u.health <= 0) { S.kills++; S.down++; S.score += 100 + S.wave * 10; tone('sawtooth', 90, 40, 0.16, 0.14, g.position); removeZombie(g); }
     else tone('triangle', 240, 170, 0.05, 0.08, g.position);
@@ -399,22 +402,69 @@
   // the viewer's button, a tap, a click, Space: fire in a round; after a round, play again
   function press() { if (S.phase === 'play') fire('button'); else if (S.phase === 'over' && performance.now() > S.endAt + 900) newRound(); }
 
+  // ---------- the target range (1.4.0): the same island and the same gun, with targets in place of zombies ----------
+  // Sixty seconds. Round targets pop up on the sand in front, one to three at a time, each for a few seconds; later
+  // ones drift sideways. A hit scores by how near the middle it is (100, 60 or 30) and the target drops. A miss costs
+  // nothing but is counted. It is for practice with the hand gun, and it measures it: the round's record says how
+  // many shots hit and how near the middle they fell. A fixed stock of targets, used again and again.
+  const RANGE_SECS = 60, T_R = 0.46, T_SHOW = 4200, T_ARC = 42; /* (the round's length; a target's radius in metres; how long one stays up, in ms, at first; and how far either side of straight ahead they appear, in degrees) */
+  const targets = [], tSpare = [];
+  { const rings = [[T_R, 0xf4f1e6], [T_R * 0.67, 0x2f6fb8], [T_R * 0.34, 0xd8463a]];
+    for (let k = 0; k < 4; k++) { const g = new THREE.Group();
+      rings.forEach((r, i) => { const m = new THREE.Mesh(new THREE.CircleGeometry(r[0], 20), new THREE.MeshBasicMaterial({ color: r[1], map: pix(i ? 1 : 2), side: THREE.DoubleSide })); m.position.z = i * 0.004; g.add(m); });
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1, 0.07), new THREE.MeshLambertMaterial({ color: 0x8a6a45, map: pix(0.5, 3) })); post.position.z = -0.05; g.add(post); g.userData = { range: true, post, until: 0, born: 0, vx: 0, a: 0, dist: 0 };
+      g.traverse((o) => { if (o.isMesh) o.userData.zombie = g; }); g.visible = false; scene.add(g); tSpare.push(g); } }
+  // a target appears at a given turn from straight ahead (degrees, right is positive), distance, and height of its middle above the sand
+  function placeTarget(yawDeg, dist, high, drift) {
+    const g = tSpare.pop(); if (!g) return null; const u = g.userData, now = performance.now();
+    u.a = yawDeg * D; u.dist = dist; u.born = now; u.until = now + Math.max(2600, T_SHOW - (S.range ? (now - S.t0) / 1000 : 0) * 22); u.vx = drift || 0;
+    g.position.set(Math.sin(u.a) * dist, FLOOR + high, -Math.cos(u.a) * dist); g.lookAt(0, FLOOR + high, 0); g.scale.setScalar(0.05); g.visible = true;
+    u.post.scale.y = high; u.post.position.y = -high / 2; /* (its post runs down to the sand) */
+    targets.push(g); S.shown = (S.shown || 0) + 1; tone('sine', 660, 760, 0.05, 0.035, g.position); return g;
+  }
+  function dropTarget(g) { const i = targets.indexOf(g); if (i >= 0) targets.splice(i, 1); g.visible = false; tSpare.push(g); if (S.aimOn === g) S.aimOn = null; for (let k = 0; k < 2; k++) if (guns[k].aimOn === g) guns[k].aimOn = null; }
+  const tMid = new THREE.Vector3();
+  function rangeHit(g, point, now) {
+    g.getWorldPosition(tMid); const off = Math.min(1, tMid.distanceTo(point) / T_R), pts = off < 0.34 ? 100 : off < 0.67 ? 60 : 30;
+    S.score += pts; S.kills++; S.near += 1 - off; S.lastPts = pts; burst(point); tone('triangle', pts === 100 ? 880 : pts === 60 ? 660 : 500, pts === 100 ? 1320 : 700, 0.09, 0.1, g.position);
+    dropTarget(g); S.nextSpawn = Math.min(S.nextSpawn, now + 350);
+  }
+  function stepRange(now, dt) {
+    const gone = (now - S.t0) / 1000, left = RANGE_SECS - gone;
+    if (left <= 0) { endRound(now); return; }
+    if (!S.noPop && targets.length < Math.min(3, 1 + Math.floor(gone / 14)) && now >= S.nextSpawn && tSpare.length) { /* (noPop: for checks, which place their own) */ /* (one at a time to begin with, then two, then three; after half a minute some drift) */
+      let yaw = 0; for (let k = 0; k < 6; k++) { yaw = (Math.random() * 2 - 1) * T_ARC; if (targets.every((q) => Math.abs(q.userData.a / D - yaw) > 14)) break; }
+      placeTarget(yaw, 6 + Math.random() * 6.5, 0.7 + Math.random() * 1.4, gone > 28 && Math.random() < 0.5 ? (Math.random() < 0.5 ? -1 : 1) * 0.6 : 0); S.nextSpawn = now + 700 + Math.random() * 500; }
+    for (let i = targets.length - 1; i >= 0; i--) { const g = targets[i], u = g.userData, age = now - u.born;
+      if (now > u.until) { dropTarget(g); S.away++; continue; }
+      g.scale.setScalar(Math.min(1, 0.05 + age / 140) * (u.until - now < 300 ? Math.max(0.05, (u.until - now) / 300) : 1)); /* (it pops up, and shrinks away when its time is up) */
+      if (u.vx) { u.a += (u.vx * dt) / u.dist; if (Math.abs(u.a) > (T_ARC + 6) * D) u.vx = -u.vx; const y = g.position.y; g.position.set(Math.sin(u.a) * u.dist, y, -Math.cos(u.a) * u.dist); g.lookAt(0, y, 0); } }
+    S.left = Math.ceil(left);
+  }
+  // the sign off to the right, beyond where anything comes from: look at it for two seconds to change between the range and the zombies
+  const SIGN_YAW = 78, SIGN_AT = 3;
+  const sign = VRE.textPlane(1.5, 0.2, 760, 100); sign.position.set(Math.sin(SIGN_YAW * D) * SIGN_AT, -0.1, -Math.cos(SIGN_YAW * D) * SIGN_AT); sign.lookAt(0, -0.1, 0); sign.renderOrder = 30; scene.add(sign); /* (its words are 12.8 cm tall, 2.4 degrees from here) */
+  const signDraw = () => VRE.drawText(sign, [MODE.range ? 'Zombies: look here' : 'Range: look here']);
+  const toSign = new THREE.Vector3();
+
   // ---------- a round ----------
-  function startWave(now) { S.goal = 5 + S.wave * 2; S.spawned = 0; S.down = 0; S.nextSpawn = now + 1400; showNote('Wave ' + S.wave + (S.score ? '   Score ' + S.score : ''), 2200); }
+  function startWave(now) { if (S.range) { S.nextSpawn = now + 1200; showNote('Target range: ' + RANGE_SECS + ' seconds', 2200); return; }
+    S.goal = 5 + S.wave * 2; S.spawned = 0; S.down = 0; S.nextSpawn = now + 1400; showNote('Wave ' + S.wave + (S.score ? '   Score ' + S.score : ''), 2200); }
   let noteUntil = 0;
   function showNote(t, ms) { VRE.drawText(note, [t]); note.visible = true; noteUntil = ms ? performance.now() + ms : Infinity; }
   function newRound() {
-    while (zombies.length) removeZombie(zombies[0]);
-    Object.assign(S, { phase: 'play', wave: 1, health: 100, ammo: MAG, reserve: RESERVE, score: 0, kills: 0, shots: 0, hits: 0, reloadEnd: 0, hurtUntil: 0, aimOn: null, t0: performance.now() });
-    panel.visible = false; hud.visible = true; head.recenter(); startWave(performance.now());
+    while (zombies.length) removeZombie(zombies[0]); while (targets.length) dropTarget(targets[0]);
+    Object.assign(S, { range: MODE.range, noPop: false, near: 0, away: 0, shown: 0, left: RANGE_SECS, signSince: 0, phase: 'play', wave: 1, health: 100, ammo: MAG, reserve: MODE.range ? 9999 : RESERVE, score: 0, kills: 0, shots: 0, hits: 0, reloadEnd: 0, hurtUntil: 0, aimOn: null, t0: performance.now() });
+    panel.visible = false; hud.visible = true; head.recenter(); signDraw(); startWave(performance.now());
   }
   function endRound(now) {
     S.phase = 'over'; S.endAt = now; note.visible = false; hud.visible = false; setHold(0);
-    while (zombies.length) removeZombie(zombies[0]);
-    const cleared = S.wave - 1, all = store.get('zombieVRRounds', []), best = all.reduce((m, r) => Math.max(m, r.score || 0), 0);
-    all.push({ t: new Date().toISOString().slice(0, 16), ver: VERSION, waves: cleared, score: S.score, kills: S.kills, shots: S.shots, hits: S.hits, secs: Math.round((now - S.t0) / 1000), fps: perf.ft ? Math.round(1000 / perf.ft) : 0, screen: innerWidth + 'x' + innerHeight, inside: !!VRE.host, pinch: S.pinchOn, guns: S.gunsOn, bothPct: S.handLooks ? Math.round((100 * S.handBoth) / S.handLooks) : 0, gunShots: [guns[0].shots, guns[1].shots], hand: S.handWas, both: AKIMBO, trackGrade: TRACKS && cursors.grade ? cursors.grade().score : null, tracks: TRACKS, handedOver: TRACKS ? cursors.swaps - S.swaps0 : 0, oldHome: !!S.oldHome, apart: AKIMBO && hands.apart ? { found: hands.apart.founds - S.ap0[0], turns: hands.apart.turns - S.ap0[1], searches: hands.apart.searches - S.ap0[2] } : null, handPct: S.handLooks ? Math.round((100 * S.handFound) / S.handLooks) : 0, pinches: S.pinches });
+    while (zombies.length) removeZombie(zombies[0]); while (targets.length) dropTarget(targets[0]);
+    const cleared = S.wave - 1, all = store.get('zombieVRRounds', []), best = all.filter((r) => !!r.range === !!S.range).reduce((m, r) => Math.max(m, r.score || 0), 0), middle = S.kills ? Math.round((100 * S.near) / S.kills) : 0;
+    all.push({ t: new Date().toISOString().slice(0, 16), ver: VERSION, range: !!S.range, middle: S.range ? middle : undefined, shown: S.range ? S.shown : undefined, away: S.range ? S.away : undefined, waves: cleared, score: S.score, kills: S.kills, shots: S.shots, hits: S.hits, secs: Math.round((now - S.t0) / 1000), fps: perf.ft ? Math.round(1000 / perf.ft) : 0, screen: innerWidth + 'x' + innerHeight, inside: !!VRE.host, pinch: S.pinchOn, guns: S.gunsOn, bothPct: S.handLooks ? Math.round((100 * S.handBoth) / S.handLooks) : 0, gunShots: [guns[0].shots, guns[1].shots], hand: S.handWas, both: AKIMBO, trackGrade: TRACKS && cursors.grade ? cursors.grade().score : null, tracks: TRACKS, handedOver: TRACKS ? cursors.swaps - S.swaps0 : 0, oldHome: !!S.oldHome, apart: AKIMBO && hands.apart ? { found: hands.apart.founds - S.ap0[0], turns: hands.apart.turns - S.ap0[1], searches: hands.apart.searches - S.ap0[2] } : null, handPct: S.handLooks ? Math.round((100 * S.handFound) / S.handLooks) : 0, pinches: S.pinches });
     store.set('zombieVRRounds', all.slice(-200));
-    VRE.drawText(panel, [S.score > best && all.length > 1 ? 'New best!' : 'Overrun', 'Waves cleared: ' + cleared + '   Score: ' + S.score, 'Zombies stopped: ' + S.kills + '   Hits: ' + (S.shots ? Math.round((100 * S.hits) / S.shots) : 0) + '%', 'Look here, or fire, to play again']);
+    if (S.range) VRE.drawText(panel, [S.score > best && best > 0 ? 'New best!' : 'Time!', 'Score: ' + S.score + '   Targets: ' + S.kills + ' of ' + S.shown, 'Hits: ' + (S.shots ? Math.round((100 * S.hits) / S.shots) : 0) + '%   Middle: ' + middle + '%', 'Look here, or fire, to play again']);
+    else VRE.drawText(panel, [S.score > best && all.length > 1 ? 'New best!' : 'Overrun', 'Waves cleared: ' + cleared + '   Score: ' + S.score, 'Zombies stopped: ' + S.kills + '   Hits: ' + (S.shots ? Math.round((100 * S.hits) / S.shots) : 0) + '%', 'Look here, or fire, to play again']);
     // the board stands where you are looking now, level, so nobody has to hunt for it
     { const f = new THREE.Vector3(); camera.getWorldDirection(f); const yaw = Math.atan2(f.x, -f.z); panel.position.set(Math.sin(yaw) * BOARD, 0.1, -Math.cos(yaw) * BOARD); panel.lookAt(0, 0.1, 0); }
     panel.visible = true; S.aimSince = 0;
@@ -437,12 +487,15 @@
     crossMat.opacity = armed ? 0.3 : 1;
     if (now > flashUntil) crossMat.color.setHex(S.pinchOn && !S.gunsOn && S.handSeen ? 0x6fb7ff : 0x72c98b); /* (blue while your hand is seen) */
     if (note.visible && now > noteUntil) note.visible = false;
+    if (S.phase === 'play' || S.phase === 'over') { camera.getWorldDirection(fwd); toSign.copy(sign.position).normalize(); /* (the sign: looked at for two seconds, it changes between the range and the zombies) */
+      if (fwd.angleTo(toSign) < 9 * D) { if (!S.signSince) S.signSince = now; else if (now - S.signSince > 2000) { MODE.range = !MODE.range; store.set('zombieVRRange', MODE.range); $('rangeMode').checked = MODE.range; S.signSince = 0; if (S.phase === 'play' && (S.shots || S.score)) endRound(now); newRound(); } } else S.signSince = 0; } /* (a round under way is ended and kept before the other kind begins) */
     if (S.oldHome && S.phase === 'play') { if (!S.oldHomeAt) S.oldHomeAt = now + 2600; else if (S.oldHomeAt > 0 && now > S.oldHomeAt) { S.oldHomeAt = -1; showNote('Reload home: 2 guns', 6000); } }
 
     if (S.phase === 'play') {
       if (S.reloadEnd && now >= S.reloadEnd) { const take = Math.min(MAG - S.ammo, S.reserve); S.ammo += take; S.reserve -= take; S.reloadEnd = 0; }
       // the wave's zombies come one at a time, a few on the field at once
-      if (S.spawned < S.goal && zombies.length < Math.min(S.wave + 3, 10) && now >= S.nextSpawn) { spawnAt((Math.random() * 2 - 1) * ARC, FAR[0] + Math.random() * (FAR[1] - FAR[0])); S.nextSpawn = now + Math.max(650, 1600 - S.wave * 90); }
+      if (S.range) stepRange(now, dt);
+      if (!S.range && S.spawned < S.goal && zombies.length < Math.min(S.wave + 3, 10) && now >= S.nextSpawn) { spawnAt((Math.random() * 2 - 1) * ARC, FAR[0] + Math.random() * (FAR[1] - FAR[0])); S.nextSpawn = now + Math.max(650, 1600 - S.wave * 90); }
       for (let i = zombies.length - 1; i >= 0; i--) {
         const g = zombies[i], u = g.userData, d = Math.hypot(g.position.x, g.position.z);
         const k = Math.max(0, 1 - (u.speed * (d > SHORE ? 0.8 : 1) * dt) / d); g.position.x *= k; g.position.z *= k; g.position.y = groundAt(d * k); /* (a little slower while it wades) */
@@ -452,7 +505,7 @@
         if (d < REACH) { removeZombie(g); S.down++; S.health = Math.max(0, S.health - (12 + S.wave * 2)); S.hurtUntil = now + 260; tone('sawtooth', 70, 45, 0.22, 0.2); if (S.health <= 0) { endRound(now); break; } }
       }
       if (S.phase === 'play') {
-        if (S.down >= S.goal && !zombies.length) { S.wave++; S.reserve += MAG; S.health = Math.min(100, S.health + 10); tone('sine', 520, 780, 0.2, 0.08); startWave(now); }
+        if (!S.range && S.down >= S.goal && !zombies.length) { S.wave++; S.reserve += MAG; S.health = Math.min(100, S.health + 10); tone('sine', 520, 780, 0.2, 0.08); startWave(now); }
         // aim held on a zombie fires by itself
         const holdOn = $('holdFire').checked && !S.reloadEnd && S.ammo > 0, a = holdOn && !armed ? aimed() : null, z = a ? a.zombie : null;
         if (z !== S.aimOn) { S.aimOn = z; S.holdFrom = now; S.holdSpan = HOLD_FIRST; }
@@ -463,7 +516,7 @@
           if (gz !== gun.aimOn) { gun.aimOn = gz; gun.holdFrom = now; gun.holdSpan = HOLD_FIRST; }
           if (gz) { const f = (now - gun.holdFrom) / gun.holdSpan; gunHold(gun, Math.min(1, f)); if (f >= 1) { fire('hold', gun); gun.holdFrom = now; gun.holdSpan = HOLD_AGAIN; } } else gunHold(gun, 0);
         }
-        const line = 'Health ' + S.health + '     ' + (S.reloadEnd ? 'Reloading' : 'Ammo ' + S.ammo + ' / ' + S.reserve); /* (only what is needed while aiming; the wave and the score are said when a wave starts, and on the end board) */
+        const line = S.range ? 'Time ' + S.left + '   Score ' + S.score + '   ' + (S.reloadEnd ? 'Reload' : 'Ammo ' + S.ammo) : /* (short, so that it fits the strip with a four-figure score) */ 'Health ' + S.health + '     ' + (S.reloadEnd ? 'Reloading' : 'Ammo ' + S.ammo + ' / ' + S.reserve); /* (only what is needed while aiming; the wave and the score are said when a wave starts, and on the end board) */
         if (line !== hudLine) { hudLine = line; VRE.drawText(hud, [line]); }
       }
     } else if (S.phase === 'over') {
@@ -483,7 +536,7 @@
   async function start() {
     if (S.on) return;
     snd.on = $('sound').checked;
-    store.set('zombieVRHold', $('holdFire').checked); store.set('zombieVRSound', $('sound').checked); store.set('zombieVRPinch', $('pinchFire').checked); store.set('zombieVRGuns', $('handGuns').checked); store.set('zombieVRBoth', $('bothHands').checked);
+    store.set('zombieVRHold', $('holdFire').checked); store.set('zombieVRSound', $('sound').checked); store.set('zombieVRPinch', $('pinchFire').checked); store.set('zombieVRGuns', $('handGuns').checked); store.set('zombieVRBoth', $('bothHands').checked); MODE.range = $('rangeMode').checked; store.set('zombieVRRange', MODE.range);
     say('Starting…');
     sound.wake();
     // motion: an iPhone asks once, and only from a button press
@@ -518,7 +571,7 @@
     wake = null;
     drawRounds();
   }
-  $('pinchFire').checked = store.get('zombieVRPinch', true) !== false; $('handGuns').checked = store.get('zombieVRGuns', true) !== false; $('bothHands').checked = store.get('zombieVRBoth', false) === true;
+  $('pinchFire').checked = store.get('zombieVRPinch', true) !== false; $('handGuns').checked = store.get('zombieVRGuns', true) !== false; $('bothHands').checked = store.get('zombieVRBoth', false) === true; $('rangeMode').checked = MODE.range;
   $('holdFire').checked = store.get('zombieVRHold', true) !== false; $('sound').checked = store.get('zombieVRSound', true) !== false;
   $('go').onclick = start;
   // Opened from the VR Portal home (inside it, or on this page with ?from=home): straight into the game. The engine
@@ -534,8 +587,8 @@
   function drawRounds() {
     const all = store.get('zombieVRRounds', []);
     if (!all.length) { $('rounds').textContent = 'No rounds yet.'; return; }
-    const best = all.reduce((m, r) => (r.score > m.score ? r : m), all[0]);
-    $('rounds').textContent = 'Best: ' + best.score + ' (' + best.waves + ' waves cleared)\n' + all.slice(-5).reverse().map((r) => r.t.replace('T', ' ') + '  waves ' + r.waves + '  score ' + r.score + '  stopped ' + r.kills + '  hits ' + (r.shots ? Math.round((100 * r.hits) / r.shots) : 0) + '%  ' + r.fps + ' pictures a second').join('\n');
+    const zs = all.filter((r) => !r.range), rs = all.filter((r) => r.range), top = (L) => L.reduce((m, r) => (r.score > m.score ? r : m), L[0]);
+    $('rounds').textContent = (zs.length ? 'Best: ' + top(zs).score + ' (' + top(zs).waves + ' waves cleared)\n' : '') + (rs.length ? 'Best on the range: ' + top(rs).score + ' (' + top(rs).kills + ' targets)\n' : '') + all.slice(-5).reverse().map((r) => r.t.replace('T', ' ') + (r.range ? '  range  score ' + r.score + '  targets ' + r.kills + '  hits ' + (r.shots ? Math.round((100 * r.hits) / r.shots) : 0) + '%  middle ' + (r.middle || 0) + '%  ' + r.fps + ' pictures a second' : '  waves ' + r.waves + '  score ' + r.score + '  stopped ' + r.kills + '  hits ' + (r.shots ? Math.round((100 * r.hits) / r.shots) : 0) + '%  ' + r.fps + ' pictures a second')).join('\n');
   }
   let clearArmed = 0;
   $('clear').onclick = () => { if (Date.now() < clearArmed) { store.set('zombieVRRounds', []); $('clear').textContent = 'Clear'; clearArmed = 0; drawRounds(); } else { clearArmed = Date.now() + 3000; $('clear').textContent = 'Press again to clear'; setTimeout(() => { $('clear').textContent = 'Clear'; }, 3000); } };
@@ -543,7 +596,7 @@
   drawRounds();
 
   // for checks: read the state, point the head, place a zombie, fire
-  window.__zombie = { get AKIMBO() { return AKIMBO; }, get hands() { return hands; }, get handSys() { return handSys; }, TRACKS, armSide, TALL, guns, cursors, aimedGun, pin, pinchFeed, groundAt, SEA_Y, ISLE, SHORE, rings, clearField() { while (zombies.length) removeZombie(zombies[0]); }, VERSION, S, STEREO, camera, lens, perf, snd, zombies, hud, note, panel, cross, holdRing, ARC, REACH, MAG, spawnAt, fire, press, reload, aimed, newRound, look(rightDeg, upDeg) { head.test.look(-rightDeg, upDeg); } /* (degrees to the right of straight ahead, and above level: the same way round as spawnAt) */ };
+  window.__zombie = { MODE, targets, sign, placeTarget, RANGE_SECS, get AKIMBO() { return AKIMBO; }, get hands() { return hands; }, get handSys() { return handSys; }, TRACKS, armSide, TALL, guns, cursors, aimedGun, pin, pinchFeed, groundAt, SEA_Y, ISLE, SHORE, rings, clearField() { while (zombies.length) removeZombie(zombies[0]); }, VERSION, S, STEREO, camera, lens, perf, snd, zombies, hud, note, panel, cross, holdRing, ARC, REACH, MAG, spawnAt, fire, press, reload, aimed, newRound, look(rightDeg, upDeg) { head.test.look(-rightDeg, upDeg); } /* (degrees to the right of straight ahead, and above level: the same way round as spawnAt) */ };
 })();
 </script>
 </body>

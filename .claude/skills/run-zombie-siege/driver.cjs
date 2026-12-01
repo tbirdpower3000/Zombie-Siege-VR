@@ -181,6 +181,31 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol;
     await Z(() => { VRE.store.set('zombieVRBoth', false); });
     ok('opened with Both hands from a home too old to find hands held apart, the game still plays, and says in the viewer, a few seconds in, to reload the home', old.started && old.old === true && old.first.said >= 0 && old.said === -1 && old.note === true && old.phase === 'play', JSON.stringify(old));
   }
+  if (!INSIDE) { // ---------- the target range (1.4.0) ----------
+    const rg = await Z(async () => { const G = window.__zombie, S = G.S, wait = (ms) => new Promise((r) => setTimeout(r, ms)); window.__fake.on = false; document.getElementById('leave').click(); await wait(200);
+      document.getElementById('rangeMode').checked = true; document.getElementById('holdFire').checked = false; document.getElementById('bothHands').checked = false; document.getElementById('go').click(); await wait(900);
+      const out = { start: { range: S.range, phase: S.phase, zombies: G.zombies.length, left: S.left, note: G.note.visible, hud: G.hud.visible, sign: G.sign.visible } };
+      await wait(2600); out.pops = { shown: S.shown, up: G.targets.length, zombies: G.zombies.length, spawned: S.spawned, inFront: G.targets.every((g) => Math.abs(g.userData.a * 57.3) <= 43), onSand: G.targets.every((g) => g.userData.dist >= 6 && g.userData.dist <= 12.6) };
+      // our own targets, with no more coming by themselves: the middle, the edge, and a miss
+      S.noPop = true; while (G.targets.length) { G.targets[0].userData.until = 0; await wait(60); } await wait(100);
+      const aimAt = async (yaw, dist, high, dx) => { const g = G.placeTarget(yaw, dist, high); await wait(260); const up = Math.atan2(-1.5 + high, dist) * 57.3, side = Math.atan2(dx || 0, dist) * 57.3; G.look(yaw + side, up); await wait(220); return g; };
+      let s0 = S.score, k0 = S.kills, sh0 = S.shots; const g1 = await aimAt(10, 8, 1.5, 0); const on1 = !!G.aimed(); const h1 = G.fire(); await wait(80); out.middle = { on: on1, hit: h1, pts: S.score - s0, gone: G.targets.indexOf(g1) < 0, targets: S.kills - k0 };
+      s0 = S.score; const g2 = await aimAt(-12, 8, 1.4, 0.38); const h2 = G.fire(); await wait(80); out.edge = { hit: h2, pts: S.score - s0, gone: G.targets.indexOf(g2) < 0 };
+      s0 = S.score; const a0 = S.ammo; G.look(60, 30); await wait(200); const h3 = G.fire(); out.miss = { hit: h3, pts: S.score - s0, ammo: a0 - S.ammo, shots: S.shots - sh0, hits: S.hits };
+      // held aim fires by itself on a target too; and a target left alone goes away by itself
+      document.getElementById('holdFire').checked = true; s0 = S.score; const g4 = await aimAt(0, 7, 1.5, 0); await wait(700); out.hold = { pts: S.score - s0, gone: G.targets.indexOf(g4) < 0 }; document.getElementById('holdFire').checked = false;
+      G.look(60, 30); const aw0 = S.away; const g5 = G.placeTarget(-20, 9, 1.2); g5.userData.until = performance.now() + 400; await wait(700); out.away = { gone: G.targets.indexOf(g5) < 0, counted: S.away - aw0 };
+      // time up: the board, and the round kept
+      const n0 = (VRE.store.get('zombieVRRounds', []) || []).length; S.t0 = performance.now() - (G.RANGE_SECS - 0.3) * 1000; await wait(700);
+      const rounds = VRE.store.get('zombieVRRounds', []), last = rounds[rounds.length - 1] || {};
+      out.over = { phase: S.phase, panel: G.panel.visible, targets: G.targets.length, saved: rounds.length - n0, last: { range: last.range, score: last.score, kills: last.kills, middle: last.middle, shots: last.shots, hits: last.hits }, list: document.getElementById('rounds').textContent.split('\n').find((l) => /range/.test(l)) || '' };
+      // the sign: looked at for two seconds, it changes to the zombies (and the choice is kept)
+      G.look(78, -1.9); await wait(1200); const early = S.range; await wait(1400); out.sign = { early, range: S.range, mode: G.MODE.range, phase: S.phase, wave: S.wave, kept: VRE.store.get('zombieVRRange', null), box: document.getElementById('rangeMode').checked };
+      G.look(0, 0); await wait(300); return out; });
+    ok('the target range: chosen on the start page, it starts with no zombies, a minute on the clock and a sign off to the right; targets pop up in front, on the sand, a few at a time', rg.start.range === true && rg.start.phase === 'play' && rg.start.zombies === 0 && rg.start.left === 60 && rg.start.note && rg.start.hud && rg.start.sign && rg.pops.shown >= 1 && rg.pops.up >= 1 && rg.pops.up <= 3 && rg.pops.zombies === 0 && rg.pops.inFront && rg.pops.onSand, JSON.stringify([rg.start, rg.pops]));
+    ok('the target range: a shot in the middle of a target scores 100 and drops it, one near its edge scores 30, a miss scores nothing and is counted; aim held on a target fires by itself; a target left alone goes away', rg.middle.on && rg.middle.hit && rg.middle.pts === 100 && rg.middle.gone && rg.middle.targets === 1 && rg.edge.hit && rg.edge.pts === 30 && rg.edge.gone && rg.miss.hit === false && rg.miss.pts === 0 && rg.miss.ammo === 1 && rg.miss.shots === 3 && rg.hold.pts >= 60 && rg.hold.gone && rg.away.gone && rg.away.counted === 1, JSON.stringify([rg.middle, rg.edge, rg.miss, rg.hold, rg.away]));
+    ok('the target range: when the minute is up the board shows the score, the round is kept (as a range round, with how near the middle the hits fell) and listed on the start page; looking at the sign for two seconds changes to the zombies, and the choice is kept', rg.over.phase === 'over' && rg.over.panel && rg.over.targets === 0 && rg.over.saved === 1 && rg.over.last.range === true && rg.over.last.score >= 190 && rg.over.last.kills >= 3 && rg.over.last.middle > 30 && /range/.test(rg.over.list) && rg.sign.early === true && rg.sign.range === false && rg.sign.mode === false && rg.sign.phase === 'play' && rg.sign.wave === 1 && rg.sign.kept === false && rg.sign.box === false, JSON.stringify([rg.over, rg.sign]));
+  }
   ok('no error on the page', errs.length === 0, errs.join(' | '));
   await browser.close(); server.close();
   const bad = results.filter((r) => !r).length;

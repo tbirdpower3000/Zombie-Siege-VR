@@ -11,7 +11,7 @@ Nothing to install and no account. The game is built on the shared [VR Portal en
 without leaving the viewer. The camera is used only to find your hands, on the phone, and only if you leave "Use
 your hands" on.
 
-> **Status:** version 1.3.2. Checked in a desktop browser; not yet confirmed on a phone in a viewer.
+> **Status:** version 1.4.0. Checked in a desktop browser; not yet confirmed on a phone in a viewer.
 
 ## Play
 
@@ -33,10 +33,17 @@ the phone sideways and put it in the viewer.
   rounds and ten health.
 - **Reloading** happens by itself when the magazine of twelve is empty, and takes a little over a second.
 - **A zombie that reaches you** costs health. At nothing, the round ends; look at the board, or fire, to play again.
+- **Target range:** a minute of targets in place of the zombies, for practice. Chosen on the start page, or by looking
+  at the sign off to your right for two seconds.
 - On a computer: drag to look, click or press Space to fire, R to reload.
 
 ## Versions
 
+- **1.4.0** (1 Dec 2026): a target range. Tick Target range on the start page (or, in the viewer, look for two
+  seconds at the sign off to your right) and the zombies give way to a minute of targets that pop up on the sand. A
+  hit scores 100, 60 or 30 by how near the middle it is; a miss costs nothing. Every way of aiming and firing works
+  as in the game, so it is practice for the hand gun, and each round's record says how many shots hit and how near
+  the middle they fell. 24 checks.
 - **1.3.2** (1 Dec 2026): opened from a copy of the VR Portal home too old to follow two hands held apart, the game
   says so in the viewer ("Reload home: 2 guns") instead of quietly showing one gun. Reloading the home page gets
   the current one.
