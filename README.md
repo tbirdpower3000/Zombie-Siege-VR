@@ -11,7 +11,7 @@ Nothing to install and no account. The game is built on the shared [VR Portal en
 without leaving the viewer. The camera is used only to find your hands, on the phone, and only if you leave "Use
 your hands" on.
 
-> **Status:** version 1.5.0. Checked in a desktop browser; not yet confirmed on a phone in a viewer.
+> **Status:** version 1.6.0. Checked in a desktop browser; not yet confirmed on a phone in a viewer.
 
 ## Play
 
@@ -39,6 +39,12 @@ the phone sideways and put it in the viewer.
 
 ## Versions
 
+- **1.6.0** (1 Dec 2026): Forgiving shots, a choice on the start page (and on the game's card in the VR Portal
+  home), off unless chosen: a hand-gun shot whose line passes within a degree and a half of a zombie or a target
+  still hits the nearest one. Nothing pulls the aim, and the head's own crosshair is never forgiving. On the range a
+  forgiven hit scores as the outer ring, so Middle stays a fair measure of aim. Each round's record now also has the
+  arm's effort while a hand was in view (the engine's figure, 1.22.0: how high and how far out the hand was held),
+  so two versions can be compared for the shoulder as well as the score. Not yet tried on a phone.
 - **1.5.0** (1 Dec 2026): a steadier pinch shot. Closing the thumb on the finger moves the hand, and the gun with
   it. Each gun now remembers where it pointed for the last part of a second, and a pinch fires along the aim from
   just before the fingers began to close; if that misses, the target the gun was on most in that time takes the
