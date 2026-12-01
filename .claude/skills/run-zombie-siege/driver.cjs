@@ -179,6 +179,16 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol;
     const f2 = await (async () => { for (let k = 0; k < 60; k++) { const f = page.frames().find((x) => /Zombie-Siege-VR/.test(x.url())); if (f && await f.evaluate(() => !!(window.__zombie && window.__zombie.S.on)).catch(() => false)) return f; await wait(250); } return null; })();
     let old = { started: false }; if (f2) { const first = await f2.evaluate(() => ({ old: window.__zombie.S.oldHome, said: window.__zombie.S.oldHomeAt })); await wait(3400); old = await f2.evaluate((first) => ({ started: true, first, old: window.__zombie.S.oldHome, said: window.__zombie.S.oldHomeAt, note: window.__zombie.note.visible, phase: window.__zombie.S.phase }), first); await f2.evaluate(() => document.getElementById('leave').click()).catch(() => {}); await wait(1200); }
     await Z(() => { VRE.store.set('zombieVRBoth', false); });
+    // the game's choices made on its card in the home: Target range picked there, and the game starts on the range
+    const viaCard = await (async () => {
+      await page.reload({ waitUntil: 'load' }); await page.waitForFunction(() => document.getElementById('go') && window.VRE && window.__home && window.__home.home, null, { timeout: 20000 });
+      await page.click('#go'); await page.waitForFunction(() => window.__home.sh.S.on && !window.__home.sh.S.counting, null, { timeout: 20000 }); await wait(500);
+      const picked = await Z(async () => { const K = window.__home, wait = (ms) => new Promise((r) => setTimeout(r, ms)); VRE.store.set('zombieVRRange', false); K.home.icons.find((i) => /Zombie/.test(i.app.name)).target.on.select(); await wait(500); const w = K.wins.get('card'), sp = w && w.spec.spots.find((x) => x.id === 'opt-zombieVRRange'); if (!sp) return 'no choice on the card'; sp.select(); await wait(100); const lab = sp.label(); w.spec.spots.find((x) => x.id === 'open').select(); return lab; });
+      const f = await (async () => { for (let k = 0; k < 60; k++) { const fr = page.frames().find((x) => /Zombie-Siege-VR/.test(x.url())); if (fr && await fr.evaluate(() => !!(window.__zombie && window.__zombie.S.on)).catch(() => false)) return fr; await wait(250); } return null; })();
+      const st = f ? await f.evaluate(() => ({ range: window.__zombie.S.range, phase: window.__zombie.S.phase, zombies: window.__zombie.zombies.length, box: document.getElementById('rangeMode').checked })) : null;
+      if (f) { await f.evaluate(() => document.getElementById('leave').click()).catch(() => {}); await wait(1200); } await Z(() => { VRE.store.set('zombieVRRange', false); });
+      return { picked, st }; })();
+    ok('Target range picked on the game\'s card in the home, before Open: the game starts by itself on the range, not with the zombies', viaCard.picked === 'Target range: on' && viaCard.st && viaCard.st.range === true && viaCard.st.phase === 'play' && viaCard.st.zombies === 0 && viaCard.st.box === true, JSON.stringify(viaCard));
     ok('opened with Both hands from a home too old to find hands held apart, the game still plays, and says in the viewer, a few seconds in, to reload the home', old.started && old.old === true && old.first.said >= 0 && old.said === -1 && old.note === true && old.phase === 'play', JSON.stringify(old));
   }
   if (!INSIDE) { // ---------- the target range (1.4.0) ----------
