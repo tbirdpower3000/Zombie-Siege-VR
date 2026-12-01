@@ -11,7 +11,7 @@ Nothing to install and no account. The game is built on the shared [VR Portal en
 without leaving the viewer. The camera is used only to find your hands, on the phone, and only if you leave "Use
 your hands" on.
 
-> **Status:** version 1.3.1. Checked in a desktop browser; not yet confirmed on a phone in a viewer.
+> **Status:** version 1.3.2. Checked in a desktop browser; not yet confirmed on a phone in a viewer.
 
 ## Play
 
@@ -37,6 +37,9 @@ the phone sideways and put it in the viewer.
 
 ## Versions
 
+- **1.3.2** (1 Dec 2026): opened from a copy of the VR Portal home too old to follow two hands held apart, the game
+  says so in the viewer ("Reload home: 2 guns") instead of quietly showing one gun. Reloading the home page gets
+  the current one.
 - **1.3.1** (1 Dec 2026): Both hands now works with the hands apart. Only the part of the camera's picture round the
   first hand was being looked at, so a second hand was found only when it was beside the first; each hand is now
   looked for in its own part of the picture, in turn. 21 checks.

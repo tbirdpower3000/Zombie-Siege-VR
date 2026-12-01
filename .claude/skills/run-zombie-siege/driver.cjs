@@ -37,6 +37,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol;
     await page.goto(at + '/portal/home.html?stereo=1', { waitUntil: 'load' });
     await page.waitForFunction(() => document.getElementById('go') && window.VRE && window.__home && window.__home.home, null, { timeout: 20000 });
     await page.click('#go'); await page.waitForFunction(() => window.__home.sh.S.on && !window.__home.sh.S.counting, null, { timeout: 20000 }); await wait(500);
+    await Z(() => { VRE.store.set('zombieVRBoth', true); VRE.store.set('zombieVRGuns', true); VRE.store.set('zombieVRPinch', true); }); /* (as left by ticking Both hands on the game's own page: opened from the home, the game starts with it) */
     const tile = await Z(() => { const K = window.__home, ic = K.home.icons.find((i) => /Zombie/.test(i.app.name)); if (!ic) return 'no tile'; ic.target.on.select(); return ic.app.inside === true ? 'inside' : 'not marked inside'; }); await wait(500);
     ok('the home has a Zombie Siege tile, marked as a game that runs inside it', tile === 'inside', tile);
     const card = await Z(() => { const w = window.__home.wins.get('card'); if (!w) return 'no card'; const sp = w.spec.spots.find((x) => /^Open/.test(typeof x.label === 'function' ? x.label() : x.label || '')); if (!sp) return 'no Open'; sp.select(); return 'opened'; });
@@ -49,6 +50,11 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol;
       ok('it is being played on the home\'s own picture: the home has stepped back and knows a game is on', st.phase === 'play' && st.host && st.setup && hm.game === true, JSON.stringify([st, hm]));
       const lend = await frame.evaluate(() => { const h = VRE.host || {}; return { two: !!(h.hands2 && typeof h.hands2.lookApart === 'function' && h.hands2.apart), one: !!(h.hands && !h.hands.lookApart), version: VRE.version }; });
       ok('the home lends the game its two-hand finder with the search for hands held apart (and its one-hand finder without)', lend.two && lend.one, JSON.stringify(lend));
+      // both hands, held apart, inside the home: found by the home's hand finder (lent), as the real one finds them
+      await Z(() => { const K = window.__home, H = K.sh.hands, F = window.__fake; F.cropOf = (src) => (H.apart && src === H.apart.cv ? H.apart.crop : src === H.roi.cv ? { l: H.roi.lUsed, t: H.roi.tUsed, s: H.roi.sUsed } : { l: 0, t: 0, s: 1 }); F.real = true; F.hs = [{ x: 0.72, y: 0.55 }, { x: 0.27, y: 0.57 }]; F.on = true; });
+      let two = null; for (let k = 0; k < 50; k++) { two = await frame.evaluate(() => { const G = window.__zombie; return { akimbo: G.AKIMBO, pinchOn: G.S.pinchOn, gunsOn: G.S.gunsOn, why: G.S.why, has: !!(G.hands && G.hands.lookApart), lm: !!(G.hands && G.hands.lm), live: G.guns.filter((g) => g.live).length, looks: G.S.handLooks, found: G.S.handFound, both: G.S.handBoth, fails: G.handSys ? G.handSys.fails : -1 }; }); if (two.live === 2) break; await wait(100); }
+      ok('opened from the home with Both hands chosen, two hands held apart are two guns there too', two.akimbo === true && two.has && two.live === 2, JSON.stringify(two));
+      await Z(() => { const F = window.__fake; F.on = false; F.real = false; VRE.store.set('zombieVRBoth', false); });
       await wait(600); await page.screenshot({ path: path.join(OUT, 'inside-home.png') });
       await frame.evaluate(() => document.getElementById('leave').click()).catch(() => {}); await wait(1500);
       const back = await Z(() => ({ game: !!window.__home.sh.S.game, tiles: window.__home.home.shown, frames: document.querySelectorAll('iframe').length, on: window.__home.sh.S.on }));
@@ -166,6 +172,14 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol;
       F.on = false; F.real = false; await wait(700); out.gone = G.guns.filter((g) => g.live || g.g.visible).length; document.getElementById('bothHands').checked = false; return out; });
     ok('both hands held well apart, found as the real hand finder finds them (only in the part of the picture being looked at): each still gets its gun, the looks taken in turn between them; each hand\'s pinch fires its own gun once and not the other; a hand taken away loses its gun and the other keeps its own', wide.akimbo === true && wide.has && wide.live === 2 && wide.turns >= 2 && wide.apart > 0.3 && wide.leftPinch.join() === '0,1' && wide.rightPinch.join() === '1,1' && wide.oneLeft === 1 && wide.gone === 0, JSON.stringify(wide));
     ok('with "Your hands are guns" off there are no guns: the head aims, and a pinch fires where you are looking', plain.gunsOn === false && plain.pinchOn === true && plain.guns === 0 && plain.shots === 1 && plain.hits === 1, JSON.stringify(plain));
+  }
+  if (INSIDE) { // a copy of the home from before it could lend the search for hands held apart (made here by taking the search away): the game says so in the viewer
+    await Z(() => { VRE.store.set('zombieVRBoth', true); window.__home.sh.hands.lookApart = null; const K = window.__home, ic = K.home.icons.find((i) => /Zombie/.test(i.app.name)); ic.target.on.select(); }); await wait(500);
+    await Z(() => { const w = window.__home.wins.get('card'); const sp = w && w.spec.spots.find((x) => /^Open/.test(typeof x.label === 'function' ? x.label() : x.label || '')); if (sp) sp.select(); });
+    const f2 = await (async () => { for (let k = 0; k < 60; k++) { const f = page.frames().find((x) => /Zombie-Siege-VR/.test(x.url())); if (f && await f.evaluate(() => !!(window.__zombie && window.__zombie.S.on)).catch(() => false)) return f; await wait(250); } return null; })();
+    let old = { started: false }; if (f2) { const first = await f2.evaluate(() => ({ old: window.__zombie.S.oldHome, said: window.__zombie.S.oldHomeAt })); await wait(3400); old = await f2.evaluate((first) => ({ started: true, first, old: window.__zombie.S.oldHome, said: window.__zombie.S.oldHomeAt, note: window.__zombie.note.visible, phase: window.__zombie.S.phase }), first); await f2.evaluate(() => document.getElementById('leave').click()).catch(() => {}); await wait(1200); }
+    await Z(() => { VRE.store.set('zombieVRBoth', false); });
+    ok('opened with Both hands from a home too old to find hands held apart, the game still plays, and says in the viewer, a few seconds in, to reload the home', old.started && old.old === true && old.first.said >= 0 && old.said === -1 && old.note === true && old.phase === 'play', JSON.stringify(old));
   }
   ok('no error on the page', errs.length === 0, errs.join(' | '));
   await browser.close(); server.close();
