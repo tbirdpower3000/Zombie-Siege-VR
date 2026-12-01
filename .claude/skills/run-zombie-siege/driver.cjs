@@ -47,6 +47,8 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol;
       const st = await frame.evaluate(() => ({ phase: window.__zombie.S.phase, host: !!VRE.host, setup: document.getElementById('setup').hidden, inside: true }));
       const hm = await Z(() => ({ game: !!window.__home.sh.S.game, tiles: window.__home.home.shown }));
       ok('it is being played on the home\'s own picture: the home has stepped back and knows a game is on', st.phase === 'play' && st.host && st.setup && hm.game === true, JSON.stringify([st, hm]));
+      const lend = await frame.evaluate(() => { const h = VRE.host || {}; return { two: !!(h.hands2 && typeof h.hands2.lookApart === 'function' && h.hands2.apart), one: !!(h.hands && !h.hands.lookApart), version: VRE.version }; });
+      ok('the home lends the game its two-hand finder with the search for hands held apart (and its one-hand finder without)', lend.two && lend.one, JSON.stringify(lend));
       await wait(600); await page.screenshot({ path: path.join(OUT, 'inside-home.png') });
       await frame.evaluate(() => document.getElementById('leave').click()).catch(() => {}); await wait(1500);
       const back = await Z(() => ({ game: !!window.__home.sh.S.game, tiles: window.__home.home.shown, frames: document.querySelectorAll('iframe').length, on: window.__home.sh.S.on }));
@@ -149,6 +151,19 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol;
       const out = { akimbo: G.AKIMBO, live: 2, arms: G.guns.filter((g) => g.arm.visible).length, apart: +Math.abs(yawOf(a) - yawOf(b)).toFixed(1), after, mine, kept: !!VRE.store.get('zombieVRBoth', false) };
       Object.assign(window.__fake, { on: false, two: false, ox: 0, oy: 0 }); await wait(700); out.gone = G.guns.filter((g) => g.live || g.g.visible).length; document.getElementById('bothHands').checked = false; return out; });
     ok('with "Both hands: two guns" on (it is off unless chosen, and the choice is kept), two hands held out are two guns, each with its arm and each aimed by its own hand: the second hand\'s pinch fires the second gun only, the first hand\'s the first only; with the hands taken away both are put away', both.akimbo === true && both.live === 2 && both.arms === 2 && both.apart > 5 && both.after.first === 0 && both.after.other === 1 && both.after.hp === 1 && both.mine.first === 1 && both.mine.other === 1 && both.kept === true && both.gone === 0, JSON.stringify(both));
+    // the same with the hands held well apart, and a stand-in that behaves as the real hand finder does: a hand at arm's length is found only in
+    // the part of the picture being looked at. (Until 1.3.1 only the part round the first hand was looked at, so the second gun never came.)
+    const wide = await Z(async () => { const G = window.__zombie, S = G.S, F = window.__fake, wait = (ms) => new Promise((r) => setTimeout(r, ms)); document.getElementById('leave').click(); await wait(200); document.getElementById('handGuns').checked = true; document.getElementById('bothHands').checked = true; document.getElementById('holdFire').checked = false; document.getElementById('go').click(); await wait(1200);
+      G.clearField(); S.spawned = 99; S.goal = 99; G.look(0, 0); const H = G.hands;
+      F.cropOf = (src) => (H.apart && src === H.apart.cv ? H.apart.crop : H.roi && src === H.roi.cv ? { l: H.roi.lUsed, t: H.roi.tUsed, s: H.roi.sUsed } : { l: 0, t: 0, s: 1 });
+      F.real = true; F.hs = [{ x: 0.72, y: 0.55 }, { x: 0.27, y: 0.57 }]; F.on = true;
+      for (let k = 0; k < 40 && G.guns.filter((g) => g.live).length < 2; k++) await wait(100); await wait(400);
+      const live = G.guns.filter((g) => g.live), out = { akimbo: G.AKIMBO, has: !!H.lookApart, live: live.length, turns: H.apart ? H.apart.turns : -1 };
+      if (live.length === 2) { const right = live[0].c.u > live[1].c.u ? live[0] : live[1], left = right === live[0] ? live[1] : live[0], r0 = right.shots, l0 = left.shots;
+        out.apart = +(right.c.u - left.c.u).toFixed(2); F.hs[1].pinch = true; await wait(700); out.leftPinch = [right.shots - r0, left.shots - l0]; F.hs[1].pinch = false; await wait(400); F.hs[0].pinch = true; await wait(700); out.rightPinch = [right.shots - r0, left.shots - l0]; F.hs[0].pinch = false; await wait(300);
+        F.hs = [F.hs[0]]; await wait(900); out.oneLeft = G.guns.filter((g) => g.live).length; }
+      F.on = false; F.real = false; await wait(700); out.gone = G.guns.filter((g) => g.live || g.g.visible).length; document.getElementById('bothHands').checked = false; return out; });
+    ok('both hands held well apart, found as the real hand finder finds them (only in the part of the picture being looked at): each still gets its gun, the looks taken in turn between them; each hand\'s pinch fires its own gun once and not the other; a hand taken away loses its gun and the other keeps its own', wide.akimbo === true && wide.has && wide.live === 2 && wide.turns > 5 && wide.apart > 0.3 && wide.leftPinch.join() === '0,1' && wide.rightPinch.join() === '1,1' && wide.oneLeft === 1 && wide.gone === 0, JSON.stringify(wide));
     ok('with "Your hands are guns" off there are no guns: the head aims, and a pinch fires where you are looking', plain.gunsOn === false && plain.pinchOn === true && plain.guns === 0 && plain.shots === 1 && plain.hits === 1, JSON.stringify(plain));
   }
   ok('no error on the page', errs.length === 0, errs.join(' | '));

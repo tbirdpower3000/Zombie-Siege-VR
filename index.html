@@ -72,7 +72,7 @@
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
-  const VERSION = '1.3.0';
+  const VERSION = '1.3.1';
   $('ver').textContent = 'v' + VERSION;
   const say = (t) => { $('status').textContent = t; };
   // the shared VR engine (the VR-Portal repository) must have loaded; without it nothing below can run
@@ -326,11 +326,30 @@
     return any;
   }
   let lastVT = -1, skipLook = false, lastAt = null;
+  const apKnown = [], apAll = [], apWorlds = [], apHanded = [];
+  // the lean of the arm behind a gun, from one sighting of its hand's points
+  function armLean(gun, h) { const k = gun.hand ? 0.35 : 1, cs = Math.cos(S.rz), sn = Math.sin(S.rz), ax = h[0].x - h[9].x, ay = (h[0].y - h[9].y) / (vid.videoWidth && vid.videoHeight ? vid.videoWidth / vid.videoHeight : 16 / 9); /* (wrist against knuckle, in the picture, turned with it when the phone's rotation is locked) */
+        gun.lean += (ax * cs + ay * sn - gun.lean) * k; gun.drop += (ay * cs - ax * sn - gun.drop) * k; gun.hand = TRACKS ? gun.side : armSide(gun.hand, gun.lean); }
   function trackHand(now) {
     if (!S.pinchOn || !hands.lm || vid.readyState < 2 || vid.currentTime === lastVT) return; /* (never the same picture twice: the hand finder refuses everything after a repeated time) */
     if (skipLook) { skipLook = false; return; } /* (a slow phone looks for the hand on every other picture) */
     lastVT = vid.currentTime;
     const t0 = performance.now(); let res = null;
+    if (AKIMBO && hands.lookApart) { // (1.3.1) both hands, wherever they are: the engine keeps a place for each and looks at them in turn. Until now only the part of the picture round the first hand was looked at, so a second hand held apart was never found.
+      let r = null; try { r = hands.lookApart(now, now, false); handSys.fails = 0; } catch (e) { if (++handSys.fails >= 20 && hands.handSwap) hands.handSwap(e); return; }
+      skipLook = performance.now() - t0 > 28;
+      const A = hands.apart, known = apKnown; known.length = 0; if (A.main && now - A.main.t < 220) known.push(A.main); if (A.other && now - A.other.t < 220) known.push(A.other); /* (each hand as last seen, but not one unseen for a fifth of a second: a hand taken away loses its gun promptly) */
+      const all = apAll, worlds = apWorlds, handed = apHanded; all.length = worlds.length = handed.length = 0; for (let i = 0; i < known.length; i++) { all.push(known[i].pts); worlds.push(known[i].world); handed.push(known[i].handed); }
+      S.handLooks++; S.handSeen = all.length > 0; if (all.length) S.handFound++; if (all.length > 1) S.handBoth++;
+      cursors.feed(all, now, handed);
+      for (let i = 0; i < 2; i++) {
+        if (guns[i].hand) S.handWas = guns[i].hand;
+        const gun = guns[i], c = gun.c, fresh = c.ok && known[c.i] && known[c.i].t === now, pts = c.ok ? (worlds[c.i] && worlds[c.i].length >= 21 ? worlds[c.i] : all[c.i]) : null; /* (fresh: this hand was really looked at this time. One not looked at is where it was, and its pinch is as it was: the same sighting is never counted twice.) */
+        if (c.ok && all[c.i]) armLean(gun, all[c.i]);
+        if (!c.ok) { gun.pin.on = false; gun.pin.n = 0; } else if (fresh && pinchFeed(pts, gun.pin)) { S.pinches++; if (S.phase === 'play') fire('pinch', gun); else press(); }
+      }
+      return;
+    }
     try { res = hands.lm.detectForVideo(hands.roiSource ? hands.roiSource() : vid, now); handSys.fails = 0; } catch (e) { if (++handSys.fails >= 20 && hands.handSwap) hands.handSwap(e); return; }
     skipLook = performance.now() - t0 > 28;
     const all = (res && res.landmarks) || [], wl = (res && res.worldLandmarks) || [], pi = hands.pick ? hands.pick(all, lastAt) : 0, lm = all[pi], w = wl[pi];
@@ -345,8 +364,7 @@
     for (let i = 0; i < 2; i++) {
       if (guns[i].hand) S.handWas = guns[i].hand; /* (which hand held the gun, for the round's record) */
       const gun = guns[i], c = gun.c, pts = c.ok ? (seenW[c.i] && seenW[c.i].length >= 21 ? seenW[c.i] : seen[c.i]) : null;
-      if (c.ok && seen[c.i]) { const h = seen[c.i], k = gun.hand ? 0.35 : 1, cs = Math.cos(S.rz), sn = Math.sin(S.rz), ax = h[0].x - h[9].x, ay = (h[0].y - h[9].y) / (vid.videoWidth && vid.videoHeight ? vid.videoWidth / vid.videoHeight : 16 / 9); /* (wrist against knuckle, in the picture, turned with it when the phone's rotation is locked) */
-        gun.lean += (ax * cs + ay * sn - gun.lean) * k; gun.drop += (ay * cs - ax * sn - gun.drop) * k; gun.hand = TRACKS ? gun.side : armSide(gun.hand, gun.lean); } /* (which hand: the track's own name, where the engine has tracks) */
+      if (c.ok && seen[c.i]) armLean(gun, seen[c.i]); /* (which hand, and the lean of its arm) */
       if (pinchFeed(pts, gun.pin)) { S.pinches++; if (S.phase === 'play') fire('pinch', gun); else press(); }
     }
   }
@@ -394,7 +412,7 @@
     S.phase = 'over'; S.endAt = now; note.visible = false; hud.visible = false; setHold(0);
     while (zombies.length) removeZombie(zombies[0]);
     const cleared = S.wave - 1, all = store.get('zombieVRRounds', []), best = all.reduce((m, r) => Math.max(m, r.score || 0), 0);
-    all.push({ t: new Date().toISOString().slice(0, 16), ver: VERSION, waves: cleared, score: S.score, kills: S.kills, shots: S.shots, hits: S.hits, secs: Math.round((now - S.t0) / 1000), fps: perf.ft ? Math.round(1000 / perf.ft) : 0, screen: innerWidth + 'x' + innerHeight, inside: !!VRE.host, pinch: S.pinchOn, guns: S.gunsOn, bothPct: S.handLooks ? Math.round((100 * S.handBoth) / S.handLooks) : 0, gunShots: [guns[0].shots, guns[1].shots], hand: S.handWas, both: AKIMBO, trackGrade: TRACKS && cursors.grade ? cursors.grade().score : null, tracks: TRACKS, handedOver: TRACKS ? cursors.swaps - S.swaps0 : 0, handPct: S.handLooks ? Math.round((100 * S.handFound) / S.handLooks) : 0, pinches: S.pinches });
+    all.push({ t: new Date().toISOString().slice(0, 16), ver: VERSION, waves: cleared, score: S.score, kills: S.kills, shots: S.shots, hits: S.hits, secs: Math.round((now - S.t0) / 1000), fps: perf.ft ? Math.round(1000 / perf.ft) : 0, screen: innerWidth + 'x' + innerHeight, inside: !!VRE.host, pinch: S.pinchOn, guns: S.gunsOn, bothPct: S.handLooks ? Math.round((100 * S.handBoth) / S.handLooks) : 0, gunShots: [guns[0].shots, guns[1].shots], hand: S.handWas, both: AKIMBO, trackGrade: TRACKS && cursors.grade ? cursors.grade().score : null, tracks: TRACKS, handedOver: TRACKS ? cursors.swaps - S.swaps0 : 0, apart: AKIMBO && hands.apart ? { found: hands.apart.founds - S.ap0[0], turns: hands.apart.turns - S.ap0[1], searches: hands.apart.searches - S.ap0[2] } : null, handPct: S.handLooks ? Math.round((100 * S.handFound) / S.handLooks) : 0, pinches: S.pinches });
     store.set('zombieVRRounds', all.slice(-200));
     VRE.drawText(panel, [S.score > best && all.length > 1 ? 'New best!' : 'Overrun', 'Waves cleared: ' + cleared + '   Score: ' + S.score, 'Zombies stopped: ' + S.kills + '   Hits: ' + (S.shots ? Math.round((100 * S.hits) / S.shots) : 0) + '%', 'Look here, or fire, to play again']);
     // the board stands where you are looking now, level, so nobody has to hunt for it
@@ -477,6 +495,7 @@
     AKIMBO = S.gunsOn && $('bothHands').checked;
     if (AKIMBO) { try { hands2 = hands2 || VRE.hands({ vid, MP, count: 2 }); if (!hands2.lm) { say('Loading the hand tracker…'); await hands2.loadHands(); } hands = hands2; } catch (e) { AKIMBO = false; hands = hands1; S.why = 'Both hands could not be followed: one gun.'; } } else hands = hands1;
     handSys = hands.handSys; lastVT = -1; say(S.why);
+    S.ap0 = hands.apart ? [hands.apart.founds, hands.apart.turns, hands.apart.searches] : [0, 0, 0];
     say(S.why);
     $('setup').hidden = true; $('vr').hidden = false; $('mid').hidden = !STEREO;
     S.on = true;
