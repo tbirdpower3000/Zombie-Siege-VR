@@ -11,7 +11,7 @@ Nothing to install and no account. The game is built on the shared [VR Portal en
 without leaving the viewer. The camera is used only to find your hands, on the phone, and only if you leave "Use
 your hands" on.
 
-> **Status:** version 1.4.0. Checked in a desktop browser; not yet confirmed on a phone in a viewer.
+> **Status:** version 1.5.0. Checked in a desktop browser; not yet confirmed on a phone in a viewer.
 
 ## Play
 
@@ -39,6 +39,13 @@ the phone sideways and put it in the viewer.
 
 ## Versions
 
+- **1.5.0** (1 Dec 2026): a steadier pinch shot. Closing the thumb on the finger moves the hand, and the gun with
+  it. Each gun now remembers where it pointed for the last part of a second, and a pinch fires along the aim from
+  just before the fingers began to close; if that misses, the target the gun was on most in that time takes the
+  shot. A hand that was already sweeping across fires where the gun points now, as before. The pinch itself is now
+  the VR Portal engine's shared one (engine 1.21.0), so "Pinch learns" in the home's Tuning applies here too; with an
+  older engine the game keeps its own. Each round's record notes how many pinch shots hit and how many the plain aim
+  would have hit, so the target range shows the difference. Not yet tried on a phone.
 - **1.4.0** (1 Dec 2026): a target range. Tick Target range on the start page (or, in the viewer, look for two
   seconds at the sign off to your right) and the zombies give way to a minute of targets that pop up on the sand. A
   hit scores 100, 60 or 30 by how near the middle it is; a miss costs nothing. Every way of aiming and firing works

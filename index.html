@@ -73,7 +73,7 @@
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
-  const VERSION = '1.4.0';
+  const VERSION = '1.5.0';
   $('ver').textContent = 'v' + VERSION;
   const say = (t) => { $('status').textContent = t; };
   // the shared VR engine (the VR-Portal repository) must have loaded; without it nothing below can run
@@ -253,12 +253,29 @@
   let AKIMBO = false; /* (a gun for each hand, two at once: "Both hands" on the start page, off unless chosen. One hand, one gun otherwise.) */
   const hands1 = VRE.hands({ vid, MP }); let hands2 = null, hands = hands1, handSys = hands.handSys; /* (the one-hand finder, and the two-hand one, made when first asked for; followed the way Fruit Slicer follows its blades) */
   const d3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
-  const pin = { on: false, n: 0, ratio: 1 };
-  // one sighting of the hand's 21 points (or none): says whether this sighting made a new pinch
+  const PINCH_PAST = 16, pinPast = () => Array.from({ length: PINCH_PAST }, () => ({ t: -1e9, r: 0 }));
+  const pin = { on: false, n: 0, ratio: 1, side: 'main', past: pinPast(), pastAt: 0 };
+  // (1.5.0) The pinch is the engine's own (VRE.pinchSense, engine 1.21.0): the same rule as the VR Portal home, which
+  // measures each hand's pinches and, when "Pinch learns" is on in the home's Tuning, learns them. The gun in the right
+  // hand is kept as the home's picking hand ('main'), the left as its other hand. With learning off it decides exactly
+  // as the rule written here before did; an older copy of the engine, still held by the phone, gets that rule.
+  // past: the gap of each recent sighting, so a steady shot can find when the fingers began to close (onsetOf).
+  function pinchPast(p, now) { if (!p.past) { p.past = pinPast(); p.pastAt = 0; } const s = p.past[p.pastAt]; s.t = now; s.r = p.ratio; p.pastAt = (p.pastAt + 1) % PINCH_PAST; }
+  // when the fingers began to close: the latest sighting, in the last 300 ms, whose gap was within 0.03 of the widest
+  function onsetOf(p, now) { let top = -1, at = 0; if (!p.past) return 0; for (const s of p.past) if (now - s.t <= 300 && s.r > top) top = s.r; for (const s of p.past) if (now - s.t <= 300 && s.r >= top - 0.03 && s.t > at) at = s.t; return at; }
   function pinchFeed(pts, p) {
     p = p || pin;
+    const now = performance.now();
+    if (p.s === undefined) p.s = VRE.pinchSense ? VRE.pinchSense({ side: p.side || 'main', coast: 0 }) : null;
+    if (p.s) {
+      if (!p.on && p.s.pinching) p.s.reset(); /* (the game let go of this pinch itself: a gun put away, a round begun) */
+      const was = p.s.pinching, on = p.s.feed(pts, now); p.ratio = p.s.ratio; p.on = on;
+      if (pts) pinchPast(p, now);
+      return on && !was;
+    }
     if (!pts) { p.on = false; p.n = 0; return false; }
     p.ratio = d3(pts[4], pts[8]) / Math.max(1e-6, d3(pts[0], pts[9]));
+    pinchPast(p, now);
     const says = p.on ? !(p.ratio > 0.48) : p.ratio < 0.3;
     if (says === p.on) { p.n = 0; return false; }
     if (++p.n < 2) return false;
@@ -287,6 +304,14 @@
   const armPaint = new THREE.MeshLambertMaterial({ color: 0xd9a57c, map: pix(0.5, 2) });
   const armSide = (was, lean) => (lean > 0.03 ? 'R' : lean < -0.03 ? 'L' : was);
   const BACK = new THREE.Vector3(0, 0, 1), armWay = new THREE.Vector3();
+  // ---------- the steady shot (1.5.0) ----------
+  // Closing the thumb on the finger moves the hand a little, and the gun with it: a 2026 study of bare-hand pinches
+  // found that most misses were of this kind (on the target when the pinch began, off it when it was counted). So each
+  // gun keeps where it pointed for the last half second or so, in the room's own frame (so a turn of the head does not
+  // spoil it), and a pinch fires along the aim as it was just before the fingers began to close. If that line misses,
+  // the target the gun was on for most of that time takes the shot. A sweep (the gun already moving before the fingers
+  // closed: over 1.5 degrees in the 150 ms before, about 10 degrees a second) fires where it points now, as before. Nothing is made for each picture: the history's slots are made once.
+  const AIM_PAST = 36, STEADY_BACK = 30, STEADY_MAX = 400, STEADY_PRE = 150, STEADY_STILL = Math.cos(1.5 * Math.PI / 180), STEADY_SWEEP = Math.cos(8 * Math.PI / 180); /* (a knock starts from a still gun: moved under 1.5 degrees in the 150 ms before the fingers closed, and under 8 since) */
   function makeGun(side) {
     const g = new THREE.Group(), barrel = new THREE.Mesh(gunShape.barrel, gunPaint.metal), grip = new THREE.Mesh(gunShape.grip, gunPaint.grip), sight = new THREE.Mesh(gunShape.sight, gunPaint.metal), flash = new THREE.Mesh(gunShape.flash, gunPaint.flash);
     barrel.position.set(0, 0, -0.05); grip.position.set(0, -0.058, 0.02); grip.rotation.x = 0.28; sight.position.set(0, 0.027, -0.135); flash.position.set(0, 0, -0.17); flash.visible = false; flash.renderOrder = 42;
@@ -295,7 +320,7 @@
     const mat = new THREE.MeshBasicMaterial({ color: 0x6fb7ff, side: THREE.DoubleSide, depthTest: false, transparent: true });
     const x = new THREE.Group(), ring = new THREE.Mesh(new THREE.RingGeometry(0.025, 0.033, 28), mat), dot = new THREE.Mesh(new THREE.CircleGeometry(0.006, 12), mat), hold = new THREE.Mesh(new THREE.RingGeometry(0.038, 0.046, 32, 1, 0, 0.001), new THREE.MeshBasicMaterial({ color: 0xffc45d, side: THREE.DoubleSide, depthTest: false, transparent: true }));
     ring.renderOrder = dot.renderOrder = 40; hold.renderOrder = 41; hold.visible = false; x.add(ring, dot, hold); x.visible = false; camera.add(x);
-    return { side, arm, lean: 0, drop: 0.2, hand: '', c: cursors[side], g, flash, x, mat, hold, holdShown: -1, dir: new THREE.Vector3(0, 0, -1), to: new THREE.Vector3(), live: false, pin: { on: false, n: 0, ratio: 1 }, aimOn: null, holdFrom: 0, holdSpan: HOLD_FIRST, flashUntil: 0, kick: 0, shots: 0 };
+    return { side, arm, lean: 0, drop: 0.2, hand: '', c: cursors[side], g, flash, x, mat, hold, holdShown: -1, dir: new THREE.Vector3(0, 0, -1), to: new THREE.Vector3(), live: false, pin: { on: false, n: 0, ratio: 1, side: side === 'R' ? 'main' : 'other', past: pinPast(), pastAt: 0 }, past: Array.from({ length: AIM_PAST }, () => ({ t: -1e9, d: new THREE.Vector3() })), pastAt: 0, aimOn: null, holdFrom: 0, holdSpan: HOLD_FIRST, flashUntil: 0, kick: 0, shots: 0 };
   }
   const guns = [makeGun('L'), makeGun('R')];
   const gunHold = (gun, f) => { const k = Math.round(f * 16); if (k === gun.holdShown) return; gun.holdShown = k; gun.hold.visible = k > 0; if (k > 0) { gun.hold.geometry.dispose(); gun.hold.geometry = new THREE.RingGeometry(0.038, 0.046, 32, 1, Math.PI / 2, -Math.PI * 2 * (k / 16)); } };
@@ -316,6 +341,7 @@
       gun.to.set(lx, ly, -1).normalize();
       if (was) gun.dir.lerp(gun.to, 1 - Math.exp(-dt * 16)).normalize(); else gun.dir.copy(gun.to); /* (a short smoothing: steady, without lagging the hand) */
       gun.x.position.copy(gun.dir).multiplyScalar(2);
+      { const slot = gun.past[gun.pastAt]; slot.t = now; slot.d.copy(gun.dir).transformDirection(camera.matrixWorld); gun.pastAt = (gun.pastAt + 1) % AIM_PAST; } /* (where it pointed, in the room) */
       gun.kick = Math.max(0, gun.kick - dt * 9);
       gun.g.position.copy(gun.dir).multiplyScalar(0.6 - gun.kick * 0.03); gun.g.position.y -= 0.1; /* (the gun is held under its line of aim, so it does not hide what it points at, and its top is seen) */
       gq.setFromUnitVectors(AHEAD, gun.to.copy(gun.x.position).sub(gun.g.position).normalize()); gun.g.quaternion.copy(gq); gun.g.rotateX(gun.kick * 0.35); /* (pointed at its own crosshair) */
@@ -377,7 +403,8 @@
   function aimed() { ray.setFromCamera(mid, camera); const hits = ray.intersectObjects(S.range ? targets : zombies, true); for (let i = 0; i < hits.length; i++) if (hits[i].point.y > SEA_Y) return { zombie: hits[i].object.userData.zombie, point: hits[i].point }; return null; }
   /* (the same, along a gun's line of aim: a direction in the head's own frame) */
   const gunWay = new THREE.Vector3();
-  function aimedGun(gun) { camera.getWorldPosition(ray.ray.origin); ray.ray.direction.copy(gunWay.copy(gun.dir).transformDirection(camera.matrixWorld)); const hits = ray.intersectObjects(S.range ? targets : zombies, true); for (let i = 0; i < hits.length; i++) if (hits[i].point.y > SEA_Y) return { zombie: hits[i].object.userData.zombie, point: hits[i].point }; return null; }
+  function aimedGun(gun) { return aimedAlong(gunWay.copy(gun.dir).transformDirection(camera.matrixWorld)); }
+  function aimedAlong(way) { camera.getWorldPosition(ray.ray.origin); ray.ray.direction.copy(way); const hits = ray.intersectObjects(S.range ? targets : zombies, true); for (let i = 0; i < hits.length; i++) if (hits[i].point.y > SEA_Y) return { zombie: hits[i].object.userData.zombie, point: hits[i].point }; return null; }
   let flashUntil = 0;
   function fire(how, gun) {
     if (S.phase !== 'play') return false;
@@ -387,10 +414,30 @@
     S.ammo--; S.shots++;
     if (gun) { gun.shots++; gun.flashUntil = now + 90; gun.kick = 1; gun.mat.color.setHex(0xffc45d); } else { flashUntil = now + 90; crossMat.color.setHex(0xffc45d); }
     tone('square', gun ? (gun.side === 'L' ? 140 : 165) : 150, 60, 0.07, 0.12);
-    const a = gun ? aimedGun(gun) : aimed();
+    const a = gun ? (how === 'pinch' ? steadyAim(gun, now) : aimedGun(gun)) : aimed();
     if (a) { S.hits++; damage(a.zombie, a.point, now); }
     if (S.ammo <= 0) reload();
     return !!a;
+  }
+  // the steady shot: the aim from just before the fingers began to close, or the target most aimed at since
+  const stWay = new THREE.Vector3(), stNow = new THREE.Vector3(), stVotes = new Map();
+  function steadyAim(gun, now) {
+    const plain = aimedGun(gun), st = S.steady; st.pinch++; if (plain) st.hitNow++; /* (what the plain shot would have done, kept so a round shows the gain) */
+    const from = Math.max(now - STEADY_MAX, (onsetOf(gun.pin, now) || now) - STEADY_BACK);
+    const near = (when) => { let b = null, bt = Infinity; for (let i = 0; i < AIM_PAST; i++) { const s = gun.past[i]; if (s.t >= now - STEADY_MAX - STEADY_PRE && Math.abs(s.t - when) < bt) { bt = Math.abs(s.t - when); b = s; } } return b; };
+    const best = near(from), pre = near(from - STEADY_PRE);
+    stNow.copy(gun.dir).transformDirection(camera.matrixWorld);
+    gun.lastSteady = { age: Math.round(now - (onsetOf(gun.pin, now) || 0)), back: best ? Math.round(now - best.t) : null, moved: best ? +(Math.acos(Math.min(1, best.d.dot(stNow))) * 57.3).toFixed(2) : null, before: pre && best ? +(Math.acos(Math.min(1, pre.d.dot(best.d))) * 57.3).toFixed(2) : null }; /* (what the last steady shot went by, for the checks) */
+    if (!best || best.t < now - STEADY_MAX || (pre && pre !== best && pre.d.dot(best.d) < STEADY_STILL) || best.d.dot(stNow) < STEADY_SWEEP) { st.sweep++; if (plain) st.hit++; return plain; } /* (no history, or the gun was being moved: where it points now) */
+    let a = aimedAlong(stWay.copy(best.d));
+    if (a) st.back++;
+    else { // that line misses: the target this gun was on most often since then, if any was on it twice or more
+      stVotes.clear(); let top = null, n = 1;
+      for (let i = 0; i < AIM_PAST; i++) { const s = gun.past[i]; if (s.t < from || s.t > now) continue; const h = aimedAlong(stWay.copy(s.d)); if (!h) continue; const k = (stVotes.get(h.zombie) || 0) + 1; stVotes.set(h.zombie, k); if (k > n) { n = k; top = h; } }
+      if (top) { a = top; st.voted++; } else a = plain;
+    }
+    if (a) st.hit++;
+    return a;
   }
   function damage(g, point, now) {
     if (g.userData.range) return rangeHit(g, point, now);
@@ -454,14 +501,14 @@
   function showNote(t, ms) { VRE.drawText(note, [t]); note.visible = true; noteUntil = ms ? performance.now() + ms : Infinity; }
   function newRound() {
     while (zombies.length) removeZombie(zombies[0]); while (targets.length) dropTarget(targets[0]);
-    Object.assign(S, { range: MODE.range, noPop: false, near: 0, away: 0, shown: 0, left: RANGE_SECS, signSince: 0, phase: 'play', wave: 1, health: 100, ammo: MAG, reserve: MODE.range ? 9999 : RESERVE, score: 0, kills: 0, shots: 0, hits: 0, reloadEnd: 0, hurtUntil: 0, aimOn: null, t0: performance.now() });
+    Object.assign(S, { steady: { pinch: 0, hit: 0, hitNow: 0, back: 0, voted: 0, sweep: 0 }, range: MODE.range, noPop: false, near: 0, away: 0, shown: 0, left: RANGE_SECS, signSince: 0, phase: 'play', wave: 1, health: 100, ammo: MAG, reserve: MODE.range ? 9999 : RESERVE, score: 0, kills: 0, shots: 0, hits: 0, reloadEnd: 0, hurtUntil: 0, aimOn: null, t0: performance.now() });
     panel.visible = false; hud.visible = true; head.recenter(); signDraw(); startWave(performance.now());
   }
   function endRound(now) {
     S.phase = 'over'; S.endAt = now; note.visible = false; hud.visible = false; setHold(0);
     while (zombies.length) removeZombie(zombies[0]); while (targets.length) dropTarget(targets[0]);
     const cleared = S.wave - 1, all = store.get('zombieVRRounds', []), best = all.filter((r) => !!r.range === !!S.range).reduce((m, r) => Math.max(m, r.score || 0), 0), middle = S.kills ? Math.round((100 * S.near) / S.kills) : 0;
-    all.push({ t: new Date().toISOString().slice(0, 16), ver: VERSION, range: !!S.range, middle: S.range ? middle : undefined, shown: S.range ? S.shown : undefined, away: S.range ? S.away : undefined, waves: cleared, score: S.score, kills: S.kills, shots: S.shots, hits: S.hits, secs: Math.round((now - S.t0) / 1000), fps: perf.ft ? Math.round(1000 / perf.ft) : 0, screen: innerWidth + 'x' + innerHeight, inside: !!VRE.host, pinch: S.pinchOn, guns: S.gunsOn, bothPct: S.handLooks ? Math.round((100 * S.handBoth) / S.handLooks) : 0, gunShots: [guns[0].shots, guns[1].shots], hand: S.handWas, both: AKIMBO, trackGrade: TRACKS && cursors.grade ? cursors.grade().score : null, tracks: TRACKS, handedOver: TRACKS ? cursors.swaps - S.swaps0 : 0, oldHome: !!S.oldHome, apart: AKIMBO && hands.apart ? { found: hands.apart.founds - S.ap0[0], turns: hands.apart.turns - S.ap0[1], searches: hands.apart.searches - S.ap0[2] } : null, handPct: S.handLooks ? Math.round((100 * S.handFound) / S.handLooks) : 0, pinches: S.pinches });
+    all.push({ t: new Date().toISOString().slice(0, 16), ver: VERSION, range: !!S.range, middle: S.range ? middle : undefined, shown: S.range ? S.shown : undefined, away: S.range ? S.away : undefined, waves: cleared, score: S.score, kills: S.kills, shots: S.shots, hits: S.hits, secs: Math.round((now - S.t0) / 1000), fps: perf.ft ? Math.round(1000 / perf.ft) : 0, screen: innerWidth + 'x' + innerHeight, inside: !!VRE.host, pinch: S.pinchOn, guns: S.gunsOn, steady: S.steady, pinchRule: VRE.pinchSense ? (VRE.pinchLearnOn() ? 'learning' : 'shared') : 'own', bothPct: S.handLooks ? Math.round((100 * S.handBoth) / S.handLooks) : 0, gunShots: [guns[0].shots, guns[1].shots], hand: S.handWas, both: AKIMBO, trackGrade: TRACKS && cursors.grade ? cursors.grade().score : null, tracks: TRACKS, handedOver: TRACKS ? cursors.swaps - S.swaps0 : 0, oldHome: !!S.oldHome, apart: AKIMBO && hands.apart ? { found: hands.apart.founds - S.ap0[0], turns: hands.apart.turns - S.ap0[1], searches: hands.apart.searches - S.ap0[2] } : null, handPct: S.handLooks ? Math.round((100 * S.handFound) / S.handLooks) : 0, pinches: S.pinches });
     store.set('zombieVRRounds', all.slice(-200));
     if (S.range) VRE.drawText(panel, [S.score > best && best > 0 ? 'New best!' : 'Time!', 'Score: ' + S.score + '   Targets: ' + S.kills + ' of ' + S.shown, 'Hits: ' + (S.shots ? Math.round((100 * S.hits) / S.shots) : 0) + '%   Middle: ' + middle + '%', 'Look here, or fire, to play again']);
     else VRE.drawText(panel, [S.score > best && all.length > 1 ? 'New best!' : 'Overrun', 'Waves cleared: ' + cleared + '   Score: ' + S.score, 'Zombies stopped: ' + S.kills + '   Hits: ' + (S.shots ? Math.round((100 * S.hits) / S.shots) : 0) + '%', 'Look here, or fire, to play again']);
@@ -596,7 +643,7 @@
   drawRounds();
 
   // for checks: read the state, point the head, place a zombie, fire
-  window.__zombie = { MODE, targets, sign, placeTarget, RANGE_SECS, get AKIMBO() { return AKIMBO; }, get hands() { return hands; }, get handSys() { return handSys; }, TRACKS, armSide, TALL, guns, cursors, aimedGun, pin, pinchFeed, groundAt, SEA_Y, ISLE, SHORE, rings, clearField() { while (zombies.length) removeZombie(zombies[0]); }, VERSION, S, STEREO, camera, lens, perf, snd, zombies, hud, note, panel, cross, holdRing, ARC, REACH, MAG, spawnAt, fire, press, reload, aimed, newRound, look(rightDeg, upDeg) { head.test.look(-rightDeg, upDeg); } /* (degrees to the right of straight ahead, and above level: the same way round as spawnAt) */ };
+  window.__zombie = { MODE, targets, sign, placeTarget, RANGE_SECS, get AKIMBO() { return AKIMBO; }, get hands() { return hands; }, get handSys() { return handSys; }, TRACKS, armSide, TALL, guns, cursors, aimedGun, aimedAlong, pin, pinchFeed, groundAt, SEA_Y, ISLE, SHORE, rings, clearField() { while (zombies.length) removeZombie(zombies[0]); }, VERSION, S, STEREO, camera, lens, perf, snd, zombies, hud, note, panel, cross, holdRing, ARC, REACH, MAG, spawnAt, fire, press, reload, aimed, newRound, look(rightDeg, upDeg) { head.test.look(-rightDeg, upDeg); } /* (degrees to the right of straight ahead, and above level: the same way round as spawnAt) */ };
 })();
 </script>
 </body>
