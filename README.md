@@ -11,7 +11,7 @@ Nothing to install and no account. The game is built on the shared [VR Portal en
 without leaving the viewer. The camera is used only to find your hands, on the phone, and only if you leave "Use
 your hands" on.
 
-> **Status:** version 1.7.0. Checked in a desktop browser; not yet confirmed on a phone in a viewer.
+> **Status:** version 1.8.0. Checked in a desktop browser; not yet confirmed on a phone in a viewer.
 
 ## Play
 
@@ -39,6 +39,12 @@ the phone sideways and put it in the viewer.
 
 ## Versions
 
+- **1.8.0** (1 Dec 2026): a new look. The zombies stay blocky, now shaded on every side and casting a soft shadow on
+  the sand; a hit flashes the whole figure and knocks it back a step, and a zombie stopped tips over and sinks into the
+  sand. Bits fly off as small tumbling cubes, with a puff of sand. Around them, a more lifelike beach: clear turquoise
+  water deepening to blue, with moving ripples and glints of the sun; fine, bright sand; soft billowing clouds; the sun
+  low enough to be seen; a haze where the sea meets the sky; the sky's light and the sun's on everything. The words
+  are bold and rounded on a deep blue plate, and a zombie reaching you shows as a red glow at the edge of the view.
 - **1.7.0** (1 Dec 2026): Aim from where my hand rests, a choice on the start page (and "Aim from rest" on the
   game's card in the VR Portal home), off unless chosen. The gun used to aim level with the hand 64% of the way down
   the camera's picture, for everyone. Chosen, wherever your hand settles in its first second in view becomes level and

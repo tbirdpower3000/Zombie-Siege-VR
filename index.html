@@ -75,7 +75,7 @@
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
-  const VERSION = '1.7.0';
+  const VERSION = '1.8.0';
   $('ver').textContent = 'v' + VERSION;
   const say = (t) => { $('status').textContent = t; };
   // the shared VR engine (the VR-Portal repository) must have loaded; without it nothing below can run
@@ -115,11 +115,12 @@
   // Every surface carries the same small sheet of coarse square dots, in patches of lighter and darker, shown with hard
   // edges and tinted by the surface's own colour: the look of an early 3-D console, at almost no cost. The dots are
   // laid from a fixed run of numbers, so the picture is the same every time.
-  const grit = (() => { const N = 32, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d'); let s = 12345; const rnd = () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
-    const patch = []; for (let i = 0; i < 64; i++) patch.push(rnd());
-    for (let py = 0; py < N; py++) for (let px = 0; px < N; px++) { const v = Math.round(255 * (0.62 + 0.24 * patch[(py >> 2) * 8 + (px >> 2)] + 0.14 * rnd())); x.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')'; x.fillRect(px, py, 1, 1); }
+  // (1.8.0) a soft, smooth grain where there were hard square dots: surfaces read as sand and water, not as blocks
+  const grit = (() => { const n = document.createElement('canvas'); n.width = n.height = 8; const y = n.getContext('2d'); let s0 = 12345; const rnd = () => ((s0 = (s0 * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+    for (let py = 0; py < 8; py++) for (let px = 0; px < 8; px++) { const v = Math.round(255 * (0.8 + 0.2 * rnd())); y.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')'; y.fillRect(px, py, 1, 1); }
+    const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.imageSmoothingEnabled = true; x.drawImage(n, 0, 0, 64, 64);
     return c; })();
-  const pix = (rx, ry) => { const tex = new THREE.CanvasTexture(grit); tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(rx || 1, ry || rx || 1); return tex; };
+  const pix = (rx, ry) => { const tex = new THREE.CanvasTexture(grit); tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; /* (1.8.0: smooth, and smaller copies far off, so the far sand and sea never crawl as the head turns) */ tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(rx || 1, ry || rx || 1); return tex; };
 
   // ---------- the island, the sea and the sky: a bright tropical beach, in few flat shapes and plain colours ----------
   const FLOOR = -1.5;
@@ -127,35 +128,78 @@
   // edge, then the seabed falling away. A zombie's feet follow it, so it rises out of the water as it comes.
   const groundAt = (r) => FLOOR + (r <= ISLE ? 0 : r <= SHORE ? ((r - ISLE) / (SHORE - ISLE)) * WATER : WATER - ((Math.min(r, DEEP) - SHORE) / (DEEP - SHORE)) * 2.7);
   const SEA_Y = FLOOR + WATER;
-  let seaDrift = null; /* (the shallows' paint, slid along a little each picture so the water moves) */
-  { scene.background = new THREE.Color(0xbfe6f5); scene.fog = new THREE.Fog(0xbfe6f5, 34, 70);
+  let seaDrift = null, foamLine = null, seaWater = null; /* (1.8.0: the foam breathes, the water moves) */ /* (the shallows' paint, slid along a little each picture so the water moves) */
+  { scene.background = new THREE.Color(0xcdeefa); scene.fog = new THREE.Fog(0xcdeefa, 34, 70);
     // the sky: a great ball, deep blue overhead and pale along the horizon, drawn once from a small painted strip
     const c = document.createElement('canvas'); c.width = 4; c.height = 128; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 128);
-    g.addColorStop(0, '#1b5fc4'); g.addColorStop(0.3, '#3f8fe0'); g.addColorStop(0.5, '#c9ecf7'); g.addColorStop(0.52, '#1a66b0'); g.addColorStop(1, '#134a86'); x.fillStyle = g; x.fillRect(0, 0, 4, 128);
+    g.addColorStop(0, '#0a3aa8'); g.addColorStop(0.22, '#1d5fd6'); g.addColorStop(0.42, '#5fa3ee'); g.addColorStop(0.5, '#d6f1fb'); g.addColorStop(0.52, '#1f6fc0'); g.addColorStop(1, '#0f3f7c'); /* (1.8.0: a deep, saturated blue overhead, pale at the horizon) */ x.fillStyle = g; x.fillRect(0, 0, 4, 128);
     const sky = new THREE.Mesh(new THREE.SphereGeometry(70, 24, 16), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), side: THREE.BackSide, fog: false, depthWrite: false })); sky.renderOrder = -2; scene.add(sky);
     // the sun, with a soft ring of glare, high and to the left
-    const glow = new THREE.Mesh(new THREE.CircleGeometry(5.5, 28), new THREE.MeshBasicMaterial({ color: 0xfff6cf, fog: false, transparent: true, opacity: 0.35, depthWrite: false })); glow.position.set(-25, 36, -46); glow.lookAt(0, 0, 0); scene.add(glow);
-    const disc = new THREE.Mesh(new THREE.CircleGeometry(2.4, 28), new THREE.MeshBasicMaterial({ color: 0xfffbe6, fog: false })); disc.position.set(-24.6, 35.4, -45.2); disc.lookAt(0, 0, 0); scene.add(disc);
-    // a few flat white clouds, far off
-    const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, transparent: true, opacity: 0.92, depthWrite: false }), puff = new THREE.CircleGeometry(1, 14);
-    [[-70, 15, 1.1], [-28, 21, 0.8], [14, 13, 1.3], [52, 19, 0.9], [96, 16, 1.2], [-124, 18, 1], [168, 14, 1.2]].forEach((q) => { const a = q[0] * D, cl = new THREE.Group();
-      [[-2.6, 0, 2.2], [0, 0.5, 3], [2.8, 0, 2.3]].forEach((b) => { const m = new THREE.Mesh(puff, cloudMat); m.position.set(b[0], b[1], 0); m.scale.set(b[2] * 1.5, b[2] * 0.62, 1); cl.add(m); });
-      cl.scale.setScalar(q[2]); cl.position.set(Math.sin(a) * 62, q[1], -Math.cos(a) * 62); cl.lookAt(0, q[1], 0); scene.add(cl); });
+    // (1.8.0) the sun lower, where it is seen
+    const SUN = new THREE.Vector3(Math.sin(-38 * D), Math.sin(17 * D), -Math.cos(38 * D)).normalize().multiplyScalar(60);
+    [[7.5, 0xfff3c4, 0.22], [5.4, 0xfff0b0, 0.32], [3.6, 0xffe89a, 0.55]].forEach((r) => { const m = new THREE.Mesh(new THREE.CircleGeometry(r[0], 32), new THREE.MeshBasicMaterial({ color: r[1], fog: false, transparent: true, opacity: r[2], depthWrite: false })); m.position.copy(SUN).multiplyScalar(0.99); m.lookAt(0, 0, 0); scene.add(m); }); /* (a bright disc in soft rings of glare) */
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(2.3, 32), new THREE.MeshBasicMaterial({ color: 0xfffbe6, fog: false })); disc.position.copy(SUN).multiplyScalar(0.985); disc.lookAt(0, 0, 0); scene.add(disc);
+    // (1.8.0) big soft clouds, painted: rounded heaps, white on top and shaded blue-grey underneath
+    const cloudTex = [0, 1, 2].map((n) => { const W2 = 256, H2 = 128, c = document.createElement('canvas'); c.width = W2; c.height = H2; const x = c.getContext('2d'), im = x.createImageData(W2, H2); let s4 = 31 + n * 101;
+      const rnd = () => ((s4 = (s4 * 16807) % 2147483647) / 2147483647), G = 9, grid = []; for (let o = 0; o < 4; o++) { const N = G << o, a = []; for (let k = 0; k < (N + 1) * (N + 1); k++) a.push(rnd()); grid.push({ N, a }); }
+      const val = (u, v, o) => { const { N, a } = grid[o], X = u * N, Y = v * N, i0 = Math.floor(X), j0 = Math.floor(Y), fx = X - i0, fy = Y - j0, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy), at = (ii, jj) => a[Math.min(N, jj) * (N + 1) + Math.min(N, ii)]; return (at(i0, j0) * (1 - sx) + at(i0 + 1, j0) * sx) * (1 - sy) + (at(i0, j0 + 1) * (1 - sx) + at(i0 + 1, j0 + 1) * sx) * sy; };
+      for (let py = 0; py < H2; py++) for (let px = 0; px < W2; px++) { const u = px / W2, v = py / H2; let f = 0, amp = 0.55; for (let o = 0; o < 4; o++) { f += amp * val(u, v * 0.5, o); amp *= 0.5; }
+        const ex = (u - 0.5) / 0.46, ey = (v - 0.62) / 0.42, mask = Math.max(0, 1 - ex * ex - ey * ey * (v > 0.62 ? 3.2 : 1)); const d = Math.max(0, Math.min(1, (f * mask * 1.9 - 0.32) * 2.4)); /* (billowing heaps on a flatter base) */
+        const shadeY = 1 - Math.max(0, v - 0.35) * 0.55, k = (py * W2 + px) * 4; im.data[k] = Math.round(255 * Math.min(1, shadeY * 0.98 + 0.02)); im.data[k + 1] = Math.round(255 * Math.min(1, shadeY * 1.0)); im.data[k + 2] = Math.round(255 * Math.min(1, 0.06 + shadeY)); im.data[k + 3] = Math.round(255 * d); }
+      x.putImageData(im, 0, 0); /* (soft, billowing, white on top and grey-blue underneath, from layered noise) */
+      return new THREE.CanvasTexture(c); });
+    [[-70, 15, 1.1], [-28, 21, 0.8], [14, 13, 1.3], [52, 19, 0.9], [96, 16, 1.2], [-124, 18, 1], [168, 14, 1.2]].forEach((q, n) => { const a = q[0] * D, m = new THREE.Mesh(new THREE.PlaneGeometry(16, 8), new THREE.MeshBasicMaterial({ map: cloudTex[n % 3], transparent: true, fog: false, depthWrite: false }));
+      m.scale.setScalar(q[2] * 1.3); m.position.set(Math.sin(a) * 62, q[1], -Math.cos(a) * 62); m.lookAt(0, q[1], 0); scene.add(m); });
     // the sea: clear green-blue shallows round the island, deep blue beyond, and a line of foam at the water's edge
-    const deep = new THREE.Mesh(new THREE.RingGeometry(26.5, 69, 48), new THREE.MeshBasicMaterial({ color: 0x1f78cc, fog: false, map: pix(14) })); deep.rotation.x = -Math.PI / 2; deep.position.y = SEA_Y - 0.01; scene.add(deep);
-    const seaPaint = pix(9); const sea = new THREE.Mesh(new THREE.RingGeometry(ISLE - 0.5, 27, 48), new THREE.MeshBasicMaterial({ color: 0x2fd6d0, fog: false, map: seaPaint })); sea.rotation.x = -Math.PI / 2; sea.position.y = SEA_Y; scene.add(sea);
-    seaDrift = seaPaint;
-    const foam = new THREE.Mesh(new THREE.RingGeometry(SHORE - 0.12, SHORE + 0.3, 48), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, fog: false })); foam.rotation.x = -Math.PI / 2; foam.position.y = SEA_Y + 0.012; scene.add(foam);
+    // (1.8.0) the sea, as near to real as a phone can afford, worked out by the graphics chip for each point: clear
+    // turquoise over the sand near the shore, deepening to blue further out; small ripples that move; glints of the sun
+    // where a ripple catches it; and a haze where it meets the sky.
+    const seaMat = new THREE.ShaderMaterial({ fog: false, uniforms: { uTime: { value: 0 }, uSun: { value: SUN.clone().normalize() }, uSky: { value: new THREE.Color(0xcdeefa) } },
+      vertexShader: 'varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+      fragmentShader: [
+        'precision highp float;',
+        'uniform float uTime; uniform vec3 uSun; uniform vec3 uSky; varying vec3 vW;',
+        'float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
+        'float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }',
+        'void main() {',
+        '  float r = length(vW.xz);',
+        '  vec2 p = vW.xz * 0.55;',
+        '  float a = n(p + vec2(uTime * 0.25, uTime * 0.18)), b = n(p * 2.3 - vec2(uTime * 0.31, -uTime * 0.12));',
+        '  float rip = a * 0.6 + b * 0.4;',
+        '  vec3 shallow = vec3(0.25, 0.88, 0.84), mid = vec3(0.07, 0.62, 0.80), deep = vec3(0.04, 0.33, 0.68);',
+        '  vec3 col = mix(shallow, mid, smoothstep(16.5, 22.0, r)); col = mix(col, deep, smoothstep(22.0, 34.0, r));',
+        '  col *= 0.9 + 0.2 * rip;',
+        '  vec3 v = normalize(vW - cameraPosition);',
+        '  vec3 nrm = normalize(vec3((a - b) * 0.35, 1.0, (b - 0.5) * 0.35));',
+        '  vec3 rf = reflect(v, nrm);',
+        '  float glint = pow(max(dot(rf, uSun), 0.0), 180.0) * 1.6 + pow(max(dot(rf, uSun), 0.0), 18.0) * 0.18;',
+        '  col += vec3(1.0, 0.97, 0.88) * glint;',
+        '  float fres = pow(1.0 - max(-v.y, 0.0), 4.0);',
+        '  col = mix(col, uSky * 0.95, fres * 0.55);',
+        '  col = mix(col, uSky, smoothstep(34.0, 68.0, r));',
+        '  gl_FragColor = vec4(col, 1.0);',
+        '}'].join('\n') });
+    const deep = new THREE.Mesh(new THREE.RingGeometry(26.5, 69, 64, 2), seaMat); deep.rotation.x = -Math.PI / 2; deep.position.y = SEA_Y - 0.01; scene.add(deep);
+    const sea = new THREE.Mesh(new THREE.RingGeometry(ISLE - 0.5, 27, 64, 4), seaMat); sea.rotation.x = -Math.PI / 2; sea.position.y = SEA_Y; scene.add(sea);
+    seaWater = seaMat;
+    const foam = new THREE.Mesh(new THREE.RingGeometry(SHORE - 0.3, SHORE + 0.5, 48), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, fog: false })); foam.rotation.x = -Math.PI / 2; foam.position.y = SEA_Y + 0.012; scene.add(foam); foamLine = foam;
     // the island: pale sand on top, darker wet sand sloping into the water
-    const sand = new THREE.MeshBasicMaterial({ color: 0xfff0b4, map: pix(9) }), wet = new THREE.MeshBasicMaterial({ color: 0xdcc486, map: pix(24, 1) }); /* (flat paint, not lit: the colours stay as chosen, and it is less work for the phone) */
+    const grain = (rep) => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), im = x.createImageData(128, 128); let s3 = 777; const rnd = () => ((s3 = (s3 * 16807) % 2147483647) / 2147483647);
+      for (let k = 0; k < 128 * 128; k++) { let v = 0.86 + 0.12 * rnd(); if (rnd() < 0.02) v -= 0.25; if (rnd() < 0.015) v = 1.04; v = Math.min(1, v); im.data[k * 4] = im.data[k * 4 + 1] = im.data[k * 4 + 2] = Math.round(255 * v); im.data[k * 4 + 3] = 255; } x.putImageData(im, 0, 0); /* (fine grains, a dark one and a bright one here and there) */
+      const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); t.anisotropy = 4; return t; };
+    const sand = new THREE.MeshBasicMaterial({ color: 0xfff6df, map: grain(22) }), wet = new THREE.MeshBasicMaterial({ color: 0xd8c08a, map: grain(30) }); /* (1.8.0: fine, bright sand; darker where the sea wets it) */ /* (flat paint, not lit: the colours stay as chosen, and it is less work for the phone) */
     /* (the sand is laid in rings of small pieces: one great fan of long thin pieces meeting under your feet drew over the zombies' legs) */
     [new THREE.RingGeometry(0.04, ISLE, 48, 10)].forEach((geo) => { const top = new THREE.Mesh(geo, sand); top.rotation.x = -Math.PI / 2; top.position.y = FLOOR; scene.add(top); });
     const beach = new THREE.Mesh(new THREE.CylinderGeometry(ISLE, SHORE + 1.2, -WATER * 1.35, 48, 1, true), wet); beach.position.y = FLOOR + (WATER * 1.35) / 2; scene.add(beach);
     // two more islands on the horizon, off to the sides of where the zombies come from
-    const hillMat = new THREE.MeshLambertMaterial({ color: 0x4aa860, map: pix(6, 3) }), hill = new THREE.ConeGeometry(9, 5, 7);
-    [[-78, 58, 1.2], [84, 60, 0.9], [-150, 56, 1]].forEach((q) => { const a = q[0] * D, m = new THREE.Mesh(hill, hillMat); m.scale.set(q[2] * 1.6, q[2], q[2]); m.position.set(Math.sin(a) * q[1], SEA_Y + 2.2 * q[2], -Math.cos(a) * q[1]); scene.add(m); });
+    // (1.8.0) low islands on the horizon, a line of green trees on a strip of white sand, painted
+    const isleTex = (() => { const c = document.createElement('canvas'); c.width = 512; c.height = 64; const x = c.getContext('2d'); let s2 = 5; const rnd = () => ((s2 = (s2 * 16807) % 2147483647) / 2147483647);
+      x.fillStyle = '#f4ecd2'; x.fillRect(0, 54, 512, 10); for (let k = 0; k < 70; k++) { const px = 10 + (k / 70) * 492, r = 8 + rnd() * 10, h = Math.sin((k / 70) * Math.PI) * 26 + 8; const g2 = x.createLinearGradient(0, 56 - h - r, 0, 56); g2.addColorStop(0, '#5fb04e'); g2.addColorStop(1, '#2c6e34'); x.fillStyle = g2; x.beginPath(); x.arc(px, 56 - h, r, 0, 7); x.fill(); x.fillRect(px - r, 56 - h, r * 2, h); }
+      return new THREE.CanvasTexture(c); })();
+    [[-78, 58, 1.2], [84, 60, 0.9], [-150, 56, 1]].forEach((q) => { const a = q[0] * D, m = new THREE.Mesh(new THREE.PlaneGeometry(40 * q[2], 5 * q[2]), new THREE.MeshBasicMaterial({ map: isleTex, transparent: true, fog: true })); m.position.set(Math.sin(a) * q[1], SEA_Y + 2.5 * q[2] - 0.1, -Math.cos(a) * q[1]); m.lookAt(0, m.position.y, 0); scene.add(m); });
     scene.children.forEach((o) => { if (o.isLight) o.intensity *= 0.6; }); /* (the engine's lens part brings plain daylight of its own: turned down a little, so the sun added here does not wash the sand out to white) */
-    const sun = new THREE.DirectionalLight(0xfff0c8, 0.4); sun.position.set(-25, 36, -46); scene.add(sun);
+    const sun = new THREE.DirectionalLight(0xfff0c8, 0.45); sun.position.copy(SUN); scene.add(sun);
+    scene.add(new THREE.HemisphereLight(0xcfe6ff, 0xe8d6a4, 0.35)); /* (1.8.0: the sky's light from above and the sand's from below, as a real beach is lit) */
     // a few palms, kept to the sides and behind so they never stand between you and the sea in front
     const trunkMat = new THREE.MeshLambertMaterial({ color: 0xb88a56, map: pix(2, 6) }), leafMat = new THREE.MeshLambertMaterial({ color: 0x4cbb5a, side: THREE.DoubleSide, map: pix(2, 4) }), leaf = new THREE.ConeGeometry(0.35, 2.4, 5);
     [[78, 8.5, 4.2], [-84, 10, 5], [104, 6.5, 3.6], [-118, 9, 4.6], [150, 7.5, 4], [-158, 11, 5.2], [182, 9.5, 4.4]].forEach((q) => { const a = q[0] * D, t = new THREE.Group(), h = q[2];
@@ -186,8 +230,25 @@
   // the end board stands in the arena, straight ahead, so it can be looked at
   const BOARD = 2.4; /* (how far off the end board stands: its small lines are 9.6 cm tall, 2.3 degrees from here) */
   const panel = VRE.textPlane(1.83, 0.77, 760, 320); panel.position.set(0, 0.1, -BOARD); panel.renderOrder = 30; panel.visible = false; scene.add(panel);
+  // (1.8.0) words in the game's own lettering: bold and rounded, white with a dark outline, on a deep blue plate with
+  // rounded ends, lit along its top. The first of several lines is the heading, in gold. Sized so that letters stay over
+  // 2.3 degrees tall where they are seen.
+  function pixText(m, lines) {
+    const key = JSON.stringify(lines); if (key === m.userData.last) return; m.userData.last = key;
+    const { c, x, tex } = m.userData, W = c.width, H = c.height, r = Math.min(H / 2, 40);
+    x.clearRect(0, 0, W, H);
+    const plate = () => { x.beginPath(); x.moveTo(r, 3); x.arcTo(W - 3, 3, W - 3, H - 3, r); x.arcTo(W - 3, H - 3, 3, H - 3, r); x.arcTo(3, H - 3, 3, 3, r); x.arcTo(3, 3, W - 3, 3, r); x.closePath(); };
+    const g2 = x.createLinearGradient(0, 0, 0, H); g2.addColorStop(0, 'rgba(24,82,160,0.92)'); g2.addColorStop(1, 'rgba(8,34,82,0.92)'); plate(); x.fillStyle = g2; x.fill();
+    x.lineWidth = 4; x.strokeStyle = 'rgba(160,210,255,0.85)'; x.stroke(); /* (a light rim) */
+    const n = lines.length, big = Math.min(Math.floor(H / (n + 0.4)), Math.floor(H * 0.62)), small = Math.min(Math.floor(H / (n + 1.2)), big);
+    x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
+    lines.forEach((ln, i) => { const px = n > 1 && i === 0 ? big : n > 1 ? small : big; x.font = '800 ' + px + 'px system-ui, sans-serif'; const w = x.measureText(ln).width; if (w > W - 40) x.font = '800 ' + Math.floor((px * (W - 40)) / w) + 'px system-ui, sans-serif';
+      const cy = n === 1 ? H / 2 + 2 : ((i + 0.55) * H) / n; x.lineWidth = Math.max(4, px * 0.16); x.strokeStyle = '#06142c'; x.strokeText(ln, W / 2, cy); x.fillStyle = n > 1 && i === 0 ? '#ffd23f' : '#ffffff'; x.fillText(ln, W / 2, cy); });
+    tex.needsUpdate = true;
+  }
   // a red wash over the view for an instant when a zombie reaches you
-  const hurt = new THREE.Mesh(new THREE.PlaneGeometry(6, 4), new THREE.MeshBasicMaterial({ color: 0xb02a2a, transparent: true, opacity: 0, depthTest: false })); hurt.position.z = -1.2; hurt.renderOrder = 29; hurt.visible = false; camera.add(hurt);
+  const hurtTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g2 = x.createRadialGradient(32, 32, 12, 32, 32, 34); g2.addColorStop(0, 'rgba(176,42,42,0)'); g2.addColorStop(0.55, 'rgba(176,42,42,0.15)'); g2.addColorStop(1, 'rgba(176,42,42,1)'); x.fillStyle = g2; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })(); /* (1.8.0: a red glow round the edge of the view, not a wash over all of it: kinder to the eyes) */
+  const hurt = new THREE.Mesh(new THREE.PlaneGeometry(6, 4), new THREE.MeshBasicMaterial({ map: hurtTex, transparent: true, opacity: 0, depthTest: false })); hurt.position.z = -1.2; hurt.renderOrder = 29; hurt.visible = false; camera.add(hurt);
 
   // ---------- zombies: one set of shapes and paints, shared by all of them ----------
   // Built the way figures were on the first 3-D consoles: a few flat-sided blocks, jointed at the hip and shoulder,
@@ -201,6 +262,15 @@
     legs: new THREE.MeshLambertMaterial({ color: 0x4a5a72, map: pix(0.5, 1) }), hair: new THREE.MeshLambertMaterial({ color: 0x2a2d24 }), face: new THREE.MeshLambertMaterial({ map: facePaint }),
     body: new THREE.BoxGeometry(0.74, 0.8, 0.4), head: new THREE.BoxGeometry(0.5, 0.56, 0.48), arm: new THREE.BoxGeometry(0.18, 0.82, 0.18), chest: new THREE.BoxGeometry(0.4, 0.22, 0.42), leg: new THREE.BoxGeometry(0.28, 0.86, 0.28) };
   Z.leg.translate(0, -0.43, 0); /* (a leg turns about its top, at the hip) */
+  // (1.8.0) each block's sides shaded with the light baked in: the top brightest, the front, the sides darker, the
+  // underside darkest. With the sky's light and the sun on them as well, they read as solid things outdoors.
+  const SHADE = [0.86, 0.8, 1.08, 0.55, 0.96, 0.72]; /* (+x, -x, top, under, front, back) */
+  const shade = (geo) => { const n = geo.attributes.position.count, col = new Float32Array(n * 3); for (let k = 0; k < n; k++) { const f = SHADE[Math.floor(k / 4)] || 1; col[k * 3] = col[k * 3 + 1] = col[k * 3 + 2] = f; } geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); return geo; };
+  ['body', 'head', 'arm', 'chest', 'leg'].forEach((k) => shade(Z[k]));
+  ['skin', 'dark', 'red', 'flash', 'legs', 'hair', 'face'].forEach((k) => { Z[k].vertexColors = true; });
+  // (1.8.0) a soft round shadow under each, on the sand
+  const shadowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'), g2 = x.createRadialGradient(16, 16, 2, 16, 16, 16); g2.addColorStop(0, 'rgba(40,30,10,0.55)'); g2.addColorStop(1, 'rgba(40,30,10,0)'); x.fillStyle = g2; x.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(c); })();
+  Z.shadow = new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }); Z.shadowGeo = new THREE.PlaneGeometry(1.5, 1.2); Z.shadowGeo.rotateX(-Math.PI / 2);
   Z.heads = [Z.skin, Z.skin, Z.hair, Z.skin, Z.face, Z.hair]; /* (a block's six sides: the face is on the front, hair on the top and back) */
   const TALL = 1.78, SIZE = TALL / 2.23; /* (a zombie is the height of a person: the blocks below are laid out 2.23 high and the whole figure is brought down to size) */
   const zombies = [], spare = [];
@@ -209,27 +279,35 @@
     body.position.y = 1.26; head.position.y = 1.95; head.rotation.z = 0.12; chest.position.set(0.08, 1.2, 0.0); g.add(body, head, chest);
     const arms = [-0.47, 0.47].map((x) => { const a = new THREE.Mesh(Z.arm, Z.skin); a.position.set(x, 1.3, 0.3); a.rotation.x = -1.2; g.add(a); return a; });
     const legs = [-0.2, 0.2].map((x) => { const l = new THREE.Mesh(Z.leg, Z.legs); l.position.set(x, 0.86, 0); g.add(l); return l; });
+    const shadow = new THREE.Mesh(Z.shadowGeo, Z.shadow); shadow.position.y = 0.03; shadow.renderOrder = 1; g.add(shadow); /* (1.8.0) */
+    const parts = [[body, Z.dark], [head, Z.heads], [chest, Z.red]].concat(arms.map((a2) => [a2, Z.skin]), legs.map((l) => [l, Z.legs])); /* (each part and its own paint: a hit flashes them all, then puts them back) */
     g.scale.setScalar(SIZE);
-    g.userData = { body, head, arms, legs, health: 0, speed: 0, hitUntil: 0, sway: 0, out: true };
-    g.traverse((o) => { if (o.isMesh) o.userData.zombie = g; });
+    g.userData = { body, head, arms, legs, chest, shadow, parts, health: 0, speed: 0, hitUntil: 0, sway: 0, out: true, kick: 0 };
+    g.traverse((o) => { if (o.isMesh && o !== shadow) o.userData.zombie = g; });
     return g;
   }
   // a zombie appears at a given turn from straight ahead (degrees, right is positive) and distance
   function spawnAt(yawDeg, dist) {
     const g = spare.pop() || build(), u = g.userData, a = yawDeg * D;
     u.health = 2 + Math.floor(S.wave / 3); u.speed = 0.9 + S.wave * 0.07 + Math.random() * 0.3; /* (metres a second: a wave-1 zombie takes about twenty seconds to reach you) */ u.hitUntil = 0; u.sway = Math.random() * 6.28;
-    u.body.material = Z.dark; u.head.material = Z.heads;
+    u.parts.forEach((q) => { q[0].material = q[1]; }); u.kick = 0; g.rotation.order = 'XYZ'; g.scale.setScalar(SIZE); /* (1.8.0: as new, after a fall) */
     g.position.set(Math.sin(a) * dist, groundAt(dist), -Math.cos(a) * dist); g.rotation.set(0, Math.atan2(-g.position.x, -g.position.z), 0); u.out = groundAt(dist) + TALL > SEA_Y; /* (out: its head is above the water) */
     scene.add(g); zombies.push(g); S.spawned++;
     return g;
   }
+  // (1.8.0) a zombie stopped does not vanish: it tips over backwards and sinks into the sand, and only then is its
+  // figure given back. It is out of the fight at once (no longer aimed at, no longer coming).
+  const falling = [];
+  function fall(g) { const i = zombies.indexOf(g); if (i >= 0) zombies.splice(i, 1); if (S.aimOn === g) S.aimOn = null; if (typeof guns !== 'undefined') for (let k = 0; k < 2; k++) if (guns[k].aimOn === g) guns[k].aimOn = null; g.rotation.order = 'YXZ'; falling.push({ g, t: 0, y0: g.position.y }); dust(g.position); }
   function removeZombie(g) { const i = zombies.indexOf(g); if (i >= 0) zombies.splice(i, 1); scene.remove(g); spare.push(g); if (S.aimOn === g) S.aimOn = null; if (typeof guns !== 'undefined') for (let i = 0; i < 2; i++) if (guns[i].aimOn === g) guns[i].aimOn = null; }
 
   // ---------- the bits that fly off a hit: a fixed stock of them, used again and again ----------
-  const bits = [], bitGeo = new THREE.SphereGeometry(0.03, 6, 4), bitMat = new THREE.MeshBasicMaterial({ color: 0x8fae80 });
-  for (let i = 0; i < 24; i++) { const m = new THREE.Mesh(bitGeo, bitMat); m.visible = false; m.userData = { v: new THREE.Vector3(), life: 0 }; scene.add(m); bits.push(m); }
+  // (1.8.0) little cubes in the figure's own colours, tumbling, where they were smooth green balls; and a puff of sand
+  const bits = [], bitGeo = new THREE.BoxGeometry(0.06, 0.06, 0.06), bitMats = [0x8fae80, 0x7b2e2e, 0x6b8a5c, 0x4a5a72].map((c) => new THREE.MeshBasicMaterial({ color: c })), sandMat = new THREE.MeshBasicMaterial({ color: 0xe8d59a });
+  for (let i = 0; i < 40; i++) { const m = new THREE.Mesh(bitGeo, bitMats[i % 4]); m.visible = false; m.userData = { v: new THREE.Vector3(), life: 0 }; scene.add(m); bits.push(m); }
   let bitNext = 0;
-  function burst(point) { for (let i = 0; i < 5; i++) { const m = bits[bitNext]; bitNext = (bitNext + 1) % bits.length; m.position.copy(point); m.userData.v.set((Math.random() - 0.5) * 1.6, Math.random() * 1.4, (Math.random() - 0.5) * 1.6); m.userData.life = 0.45; m.visible = true; } }
+  function dust(point) { for (let i = 0; i < 8; i++) { const m = bits[bitNext]; bitNext = (bitNext + 1) % bits.length; m.material = sandMat; m.position.set(point.x + (Math.random() - 0.5) * 0.6, groundAt(Math.hypot(point.x, point.z)) + 0.05, point.z + (Math.random() - 0.5) * 0.6); m.userData.v.set((Math.random() - 0.5) * 1.2, 0.6 + Math.random() * 0.8, (Math.random() - 0.5) * 1.2); m.userData.life = 0.5; m.visible = true; } } /* (the sand it falls on) */
+  function burst(point) { for (let i = 0; i < 8; i++) { const m = bits[bitNext]; bitNext = (bitNext + 1) % bits.length; m.material = bitMats[i % 4]; m.position.copy(point); m.userData.v.set((Math.random() - 0.5) * 1.6, Math.random() * 1.4, (Math.random() - 0.5) * 1.6); m.userData.life = 0.45; m.visible = true; } }
 
   // ---------- the head, and the size of the view ----------
   const head = VRE.head({ camera, el: renderer.domElement, onTurn: () => resize(), onTap: () => press() });
@@ -488,8 +566,8 @@
   function damage(g, point, now) {
     if (g.userData.range) return rangeHit(g, point, now);
     const u = g.userData; u.health--; u.hitUntil = now + 120; burst(point);
-    if (u.health <= 0) { S.kills++; S.down++; S.score += 100 + S.wave * 10; tone('sawtooth', 90, 40, 0.16, 0.14, g.position); removeZombie(g); }
-    else tone('triangle', 240, 170, 0.05, 0.08, g.position);
+    if (u.health <= 0) { S.kills++; S.down++; S.score += 100 + S.wave * 10; tone('sawtooth', 90, 40, 0.16, 0.14, g.position); fall(g); }
+    else { u.kick = 1; tone('triangle', 240, 170, 0.05, 0.08, g.position); } /* (1.8.0: a hit that does not stop it knocks it back a step) */
   }
   function reload() { if (S.reloadEnd || S.reserve <= 0 || S.ammo === MAG) return; S.reloadEnd = performance.now() + RELOAD_MS; tone('sine', 300, 420, 0.12, 0.06); }
   // the viewer's button, a tap, a click, Space: fire in a round; after a round, play again
@@ -537,16 +615,17 @@
   // the sign off to the right, beyond where anything comes from: look at it for two seconds to change between the range and the zombies
   const SIGN_YAW = 78, SIGN_AT = 3;
   const sign = VRE.textPlane(1.5, 0.2, 760, 100); sign.position.set(Math.sin(SIGN_YAW * D) * SIGN_AT, -0.1, -Math.cos(SIGN_YAW * D) * SIGN_AT); sign.lookAt(0, -0.1, 0); sign.renderOrder = 30; scene.add(sign); /* (its words are 12.8 cm tall, 2.4 degrees from here) */
-  const signDraw = () => VRE.drawText(sign, [MODE.range ? 'Zombies: look here' : 'Range: look here']);
+  const signDraw = () => pixText(sign, [MODE.range ? 'Zombies: look here' : 'Range: look here']);
   const toSign = new THREE.Vector3();
 
   // ---------- a round ----------
   function startWave(now) { if (S.range) { S.nextSpawn = now + 1200; showNote('Target range: ' + RANGE_SECS + ' seconds', 2200); return; }
     S.goal = 5 + S.wave * 2; S.spawned = 0; S.down = 0; S.nextSpawn = now + 1400; showNote('Wave ' + S.wave + (S.score ? '   Score ' + S.score : ''), 2200); }
   let noteUntil = 0;
-  function showNote(t, ms) { VRE.drawText(note, [t]); note.visible = true; noteUntil = ms ? performance.now() + ms : Infinity; }
+  function showNote(t, ms) { pixText(note, [t]); note.visible = true; noteUntil = ms ? performance.now() + ms : Infinity; }
   function newRound() {
     while (zombies.length) removeZombie(zombies[0]); while (targets.length) dropTarget(targets[0]);
+    while (falling.length) { const f = falling.pop(); scene.remove(f.g); spare.push(f.g); } /* (1.8.0: none left falling) */
     if (effort) effort.reset();
     Object.assign(S, { rest: !!MODE.rest, forgive: !!MODE.forgive, helped: 0, steady: { pinch: 0, hit: 0, hitNow: 0, back: 0, voted: 0, sweep: 0 }, range: MODE.range, noPop: false, near: 0, away: 0, shown: 0, left: RANGE_SECS, signSince: 0, phase: 'play', wave: 1, health: 100, ammo: MAG, reserve: MODE.range ? 9999 : RESERVE, score: 0, kills: 0, shots: 0, hits: 0, reloadEnd: 0, hurtUntil: 0, aimOn: null, t0: performance.now() });
     panel.visible = false; hud.visible = true; head.recenter(); signDraw(); startWave(performance.now());
@@ -554,12 +633,13 @@
   function endRound(now) {
     S.phase = 'over'; S.endAt = now; note.visible = false; hud.visible = false; setHold(0);
     while (zombies.length) removeZombie(zombies[0]); while (targets.length) dropTarget(targets[0]);
+    while (falling.length) { const f = falling.pop(); scene.remove(f.g); spare.push(f.g); } /* (1.8.0: none left falling) */
     const cleared = S.wave - 1, all = store.get('zombieVRRounds', []), best = all.filter((r) => !!r.range === !!S.range).reduce((m, r) => Math.max(m, r.score || 0), 0), middle = S.kills ? Math.round((100 * S.near) / S.kills) : 0;
     all.push({ t: new Date().toISOString().slice(0, 16), ver: VERSION, range: !!S.range, middle: S.range ? middle : undefined, shown: S.range ? S.shown : undefined, away: S.range ? S.away : undefined, waves: cleared, score: S.score, kills: S.kills, shots: S.shots, hits: S.hits, secs: Math.round((now - S.t0) / 1000), fps: perf.ft ? Math.round(1000 / perf.ft) : 0, screen: innerWidth + 'x' + innerHeight, inside: !!VRE.host, pinch: S.pinchOn, guns: S.gunsOn, steady: S.steady, rest: S.rest ? guns.map((g) => (g.rest ? [+g.rest[0].toFixed(2), +g.rest[1].toFixed(2)] : null)) : false, forgive: S.forgive, helped: S.helped, effort: effort ? effort.get() : null, pinchRule: VRE.pinchSense ? (VRE.pinchLearnOn() ? 'learning' : 'shared') : 'own', bothPct: S.handLooks ? Math.round((100 * S.handBoth) / S.handLooks) : 0, gunShots: [guns[0].shots, guns[1].shots], hand: S.handWas, both: AKIMBO, trackGrade: TRACKS && cursors.grade ? cursors.grade().score : null, tracks: TRACKS, handedOver: TRACKS ? cursors.swaps - S.swaps0 : 0, oldHome: !!S.oldHome, apart: AKIMBO && hands.apart ? { found: hands.apart.founds - S.ap0[0], turns: hands.apart.turns - S.ap0[1], searches: hands.apart.searches - S.ap0[2] } : null, handPct: S.handLooks ? Math.round((100 * S.handFound) / S.handLooks) : 0, pinches: S.pinches });
     store.set('zombieVRRounds', all.slice(-200));
     if (S.rest) { guns.forEach((g) => { if (g.rest) restKept[g.side] = [+g.rest[0].toFixed(3), +g.rest[1].toFixed(3)]; }); store.set('zombieVRHome', restKept); } /* (where each hand rests, kept for next time) */
-    if (S.range) VRE.drawText(panel, [S.score > best && best > 0 ? 'New best!' : 'Time!', 'Score: ' + S.score + '   Targets: ' + S.kills + ' of ' + S.shown, 'Hits: ' + (S.shots ? Math.round((100 * S.hits) / S.shots) : 0) + '%   Middle: ' + middle + '%', 'Look here, or fire, to play again']);
-    else VRE.drawText(panel, [S.score > best && all.length > 1 ? 'New best!' : 'Overrun', 'Waves cleared: ' + cleared + '   Score: ' + S.score, 'Zombies stopped: ' + S.kills + '   Hits: ' + (S.shots ? Math.round((100 * S.hits) / S.shots) : 0) + '%', 'Look here, or fire, to play again']);
+    if (S.range) pixText(panel, [S.score > best && best > 0 ? 'New best!' : 'Time!', 'Score: ' + S.score + '   Targets: ' + S.kills + ' of ' + S.shown, 'Hits: ' + (S.shots ? Math.round((100 * S.hits) / S.shots) : 0) + '%   Middle: ' + middle + '%', 'Look here, or fire, to play again']);
+    else pixText(panel, [S.score > best && all.length > 1 ? 'New best!' : 'Overrun', 'Waves cleared: ' + cleared + '   Score: ' + S.score, 'Zombies stopped: ' + S.kills + '   Hits: ' + (S.shots ? Math.round((100 * S.hits) / S.shots) : 0) + '%', 'Look here, or fire, to play again']);
     // the board stands where you are looking now, level, so nobody has to hunt for it
     { const f = new THREE.Vector3(); camera.getWorldDirection(f); const yaw = Math.atan2(f.x, -f.z); panel.position.set(Math.sin(yaw) * BOARD, 0.1, -Math.cos(yaw) * BOARD); panel.lookAt(0, 0.1, 0); }
     panel.visible = true; S.aimSince = 0;
@@ -596,7 +676,9 @@
         const k = Math.max(0, 1 - (u.speed * (d > SHORE ? 0.8 : 1) * dt) / d); g.position.x *= k; g.position.z *= k; g.position.y = groundAt(d * k); /* (a little slower while it wades) */
         if (!u.out && g.position.y + TALL > SEA_Y) { u.out = true; ripple(g.position.x, g.position.z); tone('sine', 180, 320, 0.18, 0.05, g.position); }
         u.sway += dt * 5; g.rotation.z = Math.sin(u.sway) * 0.06; g.rotation.y = Math.atan2(-g.position.x, -g.position.z); u.arms[0].rotation.x = -1.2 + Math.sin(u.sway) * 0.16; u.arms[1].rotation.x = -1.2 - Math.sin(u.sway) * 0.16; u.legs[0].rotation.x = Math.sin(u.sway) * 0.4; u.legs[1].rotation.x = -Math.sin(u.sway) * 0.4;
-        const lit = now < u.hitUntil; u.body.material = lit ? Z.flash : Z.dark; u.head.material = lit ? Z.flash : Z.heads;
+        const lit = now < u.hitUntil; if (lit !== u.lit) { u.lit = lit; u.parts.forEach((q) => { q[0].material = lit ? Z.flash : q[1]; }); } /* (1.8.0: the whole figure flashes white, and only changes paint when it must) */
+        g.scale.setScalar(SIZE * (1 + (lit ? 0.12 * ((u.hitUntil - now) / 120) : 0))); if (u.kick > 0) { const kd = Math.hypot(g.position.x, g.position.z), kk = Math.min(u.kick, dt * 6); g.position.x *= 1 + (0.25 * kk) / kd; g.position.z *= 1 + (0.25 * kk) / kd; u.kick -= kk; } /* (a swell, and a step back) */
+        u.shadow.visible = g.position.y > SEA_Y - 0.05; /* (no shadow on the water) */
         if (d < REACH) { removeZombie(g); S.down++; S.health = Math.max(0, S.health - (12 + S.wave * 2)); S.hurtUntil = now + 260; tone('sawtooth', 70, 45, 0.22, 0.2); if (S.health <= 0) { endRound(now); break; } }
       }
       if (S.phase === 'play') {
@@ -612,7 +694,7 @@
           if (gz) { const f = (now - gun.holdFrom) / gun.holdSpan; gunHold(gun, Math.min(1, f)); if (f >= 1) { fire('hold', gun); gun.holdFrom = now; gun.holdSpan = HOLD_AGAIN; } } else gunHold(gun, 0);
         }
         const line = S.range ? 'Time ' + S.left + '   Score ' + S.score + '   ' + (S.reloadEnd ? 'Reload' : 'Ammo ' + S.ammo) : /* (short, so that it fits the strip with a four-figure score) */ 'Health ' + S.health + '     ' + (S.reloadEnd ? 'Reloading' : 'Ammo ' + S.ammo + ' / ' + S.reserve); /* (only what is needed while aiming; the wave and the score are said when a wave starts, and on the end board) */
-        if (line !== hudLine) { hudLine = line; VRE.drawText(hud, [line]); }
+        if (line !== hudLine) { hudLine = line; pixText(hud, [line]); }
       }
     } else if (S.phase === 'over') {
       // looking at the board for two seconds plays again
@@ -621,8 +703,11 @@
     }
     if (seaDrift) { seaDrift.offset.x = (now * 0.00002) % 1; seaDrift.offset.y = (now * 0.000013) % 1; }
     for (let i = 0; i < rings.length; i++) { const m = rings[i]; if (!m.visible) continue; m.userData.life -= dt; m.scale.setScalar(1 + (1.1 - m.userData.life) * 2.2); m.material.opacity = 0.6 * Math.max(0, m.userData.life / 1.1); if (m.userData.life <= 0) m.visible = false; }
-    for (let i = 0; i < bits.length; i++) { const m = bits[i]; if (!m.visible) continue; m.userData.life -= dt; m.userData.v.y -= 4 * dt; m.position.addScaledVector(m.userData.v, dt); if (m.userData.life <= 0) m.visible = false; }
-    hurt.visible = now < S.hurtUntil; if (hurt.visible) hurt.material.opacity = 0.34 * ((S.hurtUntil - now) / 260);
+    for (let i = 0; i < bits.length; i++) { const m = bits[i]; if (!m.visible) continue; m.userData.life -= dt; m.userData.v.y -= 4 * dt; m.position.addScaledVector(m.userData.v, dt); m.rotation.x += dt * 9; m.rotation.y += dt * 7; if (m.userData.life <= 0) m.visible = false; }
+    for (let i = falling.length - 1; i >= 0; i--) { const f = falling[i], g = f.g; f.t += dt; const tip = Math.min(1, f.t / 0.35); g.rotation.x = -tip * tip * 1.45; g.position.y = f.y0 - Math.max(0, f.t - 0.35) * 1.6; if (f.t > 1.0) { falling.splice(i, 1); scene.remove(g); spare.push(g); } } /* (1.8.0: tips back over a third of a second, then sinks into the sand) */
+    if (foamLine) foamLine.material.opacity = 0.6 + 0.25 * Math.sin(now / 900); /* (the foam breathes) */
+    if (seaWater) seaWater.uniforms.uTime.value = (now / 1000) % 1000; /* (the ripples move, and the glints with them) */
+    hurt.visible = now < S.hurtUntil; if (hurt.visible) hurt.material.opacity = 0.85 * ((S.hurtUntil - now) / 260);
     VRE.eyes({ renderer, scene, camera, stereo, lens, lensRender, both: STEREO }, S.w, S.h);
   }
 
@@ -691,7 +776,7 @@
   drawRounds();
 
   // for checks: read the state, point the head, place a zombie, fire
-  window.__zombie = { MODE, targets, sign, placeTarget, RANGE_SECS, get AKIMBO() { return AKIMBO; }, get hands() { return hands; }, get handSys() { return handSys; }, TRACKS, armSide, TALL, guns, cursors, aimedGun, aimedAlong, aimedExact, forgiven, effort, restKept, pin, pinchFeed, groundAt, SEA_Y, ISLE, SHORE, rings, clearField() { while (zombies.length) removeZombie(zombies[0]); }, VERSION, S, STEREO, camera, lens, perf, snd, zombies, hud, note, panel, cross, holdRing, ARC, REACH, MAG, spawnAt, fire, press, reload, aimed, newRound, look(rightDeg, upDeg) { head.test.look(-rightDeg, upDeg); } /* (degrees to the right of straight ahead, and above level: the same way round as spawnAt) */ };
+  window.__zombie = { falling, MODE, targets, sign, placeTarget, RANGE_SECS, get AKIMBO() { return AKIMBO; }, get hands() { return hands; }, get handSys() { return handSys; }, TRACKS, armSide, TALL, guns, cursors, aimedGun, aimedAlong, aimedExact, forgiven, effort, restKept, pin, pinchFeed, groundAt, SEA_Y, ISLE, SHORE, rings, clearField() { while (zombies.length) removeZombie(zombies[0]); while (falling.length) { const f = falling.pop(); scene.remove(f.g); spare.push(f.g); } }, VERSION, S, STEREO, camera, lens, perf, snd, zombies, hud, note, panel, cross, holdRing, ARC, REACH, MAG, spawnAt, fire, press, reload, aimed, newRound, look(rightDeg, upDeg) { head.test.look(-rightDeg, upDeg); } /* (degrees to the right of straight ahead, and above level: the same way round as spawnAt) */ };
 })();
 </script>
 </body>
