@@ -75,7 +75,7 @@
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
-  const VERSION = '1.8.0';
+  const VERSION = '1.8.1';
   $('ver').textContent = 'v' + VERSION;
   const say = (t) => { $('status').textContent = t; };
   // the shared VR engine (the VR-Portal repository) must have loaded; without it nothing below can run
@@ -120,7 +120,7 @@
     for (let py = 0; py < 8; py++) for (let px = 0; px < 8; px++) { const v = Math.round(255 * (0.8 + 0.2 * rnd())); y.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')'; y.fillRect(px, py, 1, 1); }
     const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.imageSmoothingEnabled = true; x.drawImage(n, 0, 0, 64, 64);
     return c; })();
-  const pix = (rx, ry) => { const tex = new THREE.CanvasTexture(grit); tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; /* (1.8.0: smooth, and smaller copies far off, so the far sand and sea never crawl as the head turns) */ tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(rx || 1, ry || rx || 1); return tex; };
+  const pix = (rx, ry) => { const tex = new THREE.CanvasTexture(grit); tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapNearestFilter; tex.generateMipmaps = true; /* (1.8.0: smooth, and smaller copies far off, so the far sand and sea never crawl as the head turns. 1.8.1: one smaller copy at a time, not two blended: the blend cost a third of the picture's sharpness on the test rig) */ tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(rx || 1, ry || rx || 1); return tex; };
 
   // ---------- the island, the sea and the sky: a bright tropical beach, in few flat shapes and plain colours ----------
   const FLOOR = -1.5;
@@ -186,7 +186,7 @@
     // the island: pale sand on top, darker wet sand sloping into the water
     const grain = (rep) => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), im = x.createImageData(128, 128); let s3 = 777; const rnd = () => ((s3 = (s3 * 16807) % 2147483647) / 2147483647);
       for (let k = 0; k < 128 * 128; k++) { let v = 0.86 + 0.12 * rnd(); if (rnd() < 0.02) v -= 0.25; if (rnd() < 0.015) v = 1.04; v = Math.min(1, v); im.data[k * 4] = im.data[k * 4 + 1] = im.data[k * 4 + 2] = Math.round(255 * v); im.data[k * 4 + 3] = 255; } x.putImageData(im, 0, 0); /* (fine grains, a dark one and a bright one here and there) */
-      const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); t.anisotropy = 4; return t; };
+      const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); t.minFilter = THREE.LinearMipmapNearestFilter; return t; }; /* (1.8.1: one smaller copy at a time and no anisotropy: the sand covers half the view, and filtering it finely was the new look's whole extra cost) */
     const sand = new THREE.MeshBasicMaterial({ color: 0xfff6df, map: grain(22) }), wet = new THREE.MeshBasicMaterial({ color: 0xd8c08a, map: grain(30) }); /* (1.8.0: fine, bright sand; darker where the sea wets it) */ /* (flat paint, not lit: the colours stay as chosen, and it is less work for the phone) */
     /* (the sand is laid in rings of small pieces: one great fan of long thin pieces meeting under your feet drew over the zombies' legs) */
     [new THREE.RingGeometry(0.04, ISLE, 48, 10)].forEach((geo) => { const top = new THREE.Mesh(geo, sand); top.rotation.x = -Math.PI / 2; top.position.y = FLOOR; scene.add(top); });

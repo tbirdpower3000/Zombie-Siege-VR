@@ -11,7 +11,7 @@ Nothing to install and no account. The game is built on the shared [VR Portal en
 without leaving the viewer. The camera is used only to find your hands, on the phone, and only if you leave "Use
 your hands" on.
 
-> **Status:** version 1.8.0. Checked in a desktop browser; not yet confirmed on a phone in a viewer.
+> **Status:** version 1.8.1. Checked in a desktop browser; not yet confirmed on a phone in a viewer.
 
 ## Play
 
@@ -39,6 +39,10 @@ the phone sideways and put it in the viewer.
 
 ## Versions
 
+- **1.8.1** (1 Dec 2026): the new look made lighter. The sand's texture was filtered more finely than it needed (two
+  smaller copies blended, at four angles); one copy at a time looks the same and lets the game keep about a quarter
+  more of its sharpness at the same frame rate on the test browser (settled width 994 against 884; 1.7.0 was about 1080).
+  Nothing else changed.
 - **1.8.0** (1 Dec 2026): a new look. The zombies stay blocky, now shaded on every side and casting a soft shadow on
   the sand; a hit flashes the whole figure and knocks it back a step, and a zombie stopped tips over and sinks into the
   sand. Bits fly off as small tumbling cubes, with a puff of sand. Around them, a more lifelike beach: clear turquoise
