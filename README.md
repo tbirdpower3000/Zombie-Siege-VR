@@ -11,7 +11,7 @@ Nothing to install and no account. The game is built on the shared [VR Portal en
 without leaving the viewer. The camera is used only to find your hands, on the phone, and only if you leave "Use
 your hands" on.
 
-> **Status:** version 1.8.1. Checked in a desktop browser; not yet confirmed on a phone in a viewer.
+> **Status:** version 1.9.0. Checked in a desktop browser; not yet confirmed on a phone in a viewer.
 
 ## Play
 
@@ -39,6 +39,13 @@ the phone sideways and put it in the viewer.
 
 ## Versions
 
+- **1.9.0** (2 Dec 2026): animated zombies. The zombies are now four animated figures from the Zombie Apocalypse Kit
+  by Quaternius (CC0): a green walker, a stout blue one, a walking ribcage and a large one with a long arm. Each walks
+  by its own animation (running when it is quick), flinches when hit and falls by its own death before sinking into
+  the sand. A shot is tested against an unseen box round each figure's trunk as it walks (its shoulders, body and head,
+  mid-stride), so you hit what you see and a shot past a reaching hand misses; the big one is the widest target. The block figures of earlier versions are kept: **Block zombies** on the start page
+  brings them back, and they are used if the figures cannot be loaded. The figures add about 2.7 MB to the first load
+  (about 0.9 MB as sent). Checked in a desktop browser; not yet tried on a phone.
 - **1.8.1** (1 Dec 2026): the new look made lighter. The sand's texture was filtered more finely than it needed (two
   smaller copies blended, at four angles); one copy at a time looks the same and lets the game keep about a quarter
   more of its sharpness at the same frame rate on the test browser (settled width 994 against 884; 1.7.0 was about 1080).
@@ -110,7 +117,8 @@ the phone sideways and put it in the viewer.
 ## For developers
 
 One page, `index.html`, with no build step. It loads three.js r128 and `v1/vr-engine.js` from the VR Portal site and
-refuses to start, with a plain message, if the engine is missing or too old.
+refuses to start, with a plain message, if the engine is missing or too old. The zombie figures are in `models/`
+(binary glTF, with their credits), loaded with three.js's own glTF loader and skeleton copier in `vendor/`.
 
 ```bash
 node .claude/skills/run-zombie-siege/driver.cjs            # plays the game through its rules
@@ -124,7 +132,8 @@ fast zombies walk, how long an aim must be held) are named at the top of the scr
 ## Credits and licence
 
 Original game by WittyPromethus; rebuilt on the VR Portal engine with Claude by tbirdpower3000 and contributors.
-3D by three.js (MIT). Lens figures from Google's Cardboard viewer profile. This project is not affiliated with or
+3D by three.js (MIT), including its glTF loader and skeleton utilities (`vendor/`). Zombie figures from the Zombie
+Apocalypse Kit by Quaternius (quaternius.com), CC0 1.0 (`models/CREDITS.txt`). Lens figures from Google's Cardboard viewer profile. This project is not affiliated with or
 endorsed by Google or any other company whose software or hardware it uses.
 
-Released under the MIT licence (see [LICENSE](LICENSE)).
+Released under the MIT licence (see [LICENSE](LICENSE)); the zombie figures in `models/` are CC0, as their author released them.

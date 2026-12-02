@@ -46,6 +46,7 @@
     <label class="opt"><input type="checkbox" id="sound" checked /><span><b>Sound</b><br /><span class="muted">On an iPhone the ring switch must be on.</span></span></label>
     <label class="opt"><input type="checkbox" id="lensOn" checked /><span><b>Fit the picture to the lenses</b><br /><span class="muted">Shapes and places each eye's picture for a Google Cardboard (2015) viewer.</span></span></label>
     <label class="opt" for="lensSize"><span style="flex:1"><b>Picture size</b> <output id="lensSizeO">100%</output><br /><input type="range" id="lensSize" min="80" max="125" step="1" value="100" style="width:100%" /><br /><span class="muted">Leave at 100% unless the picture looks too large or too small in the viewer.</span></span></label>
+    <label class="opt"><input type="checkbox" id="blockZombies" /><span><b>Block zombies</b><br /><span class="muted">The plain block figures of earlier versions, in place of the animated zombies.</span></span></label>
     <label class="opt"><input type="checkbox" id="rangeMode" /><span><b>Target range</b><br /><span class="muted">No zombies: targets pop up on the island for sixty seconds. The nearer the middle you hit, the more it scores. Good practice for the hand gun. In the viewer, look at the sign off to your right to change between the range and the zombies.</span></span></label>
     <label class="opt"><input type="checkbox" id="forgive" /><span><b>Forgiving shots</b><br /><span class="muted">A hand-gun shot that only just misses still hits: if it passes within a degree and a half of a zombie or a target, the nearest one takes it. Nothing pulls your aim. On the range a forgiven hit scores as the outer ring, so your Middle stays honest.</span></span></label>
     <label class="opt"><input type="checkbox" id="restAim" /><span><b>Aim from where my hand rests</b><br /><span class="muted">Where your hand settles when it first comes into view becomes straight ahead, so you can hold it wherever is easiest, lower or to one side. It then follows, slowly, where your hand spends its time, but only while the gun is still and not on a zombie. Kept for next time.</span></span></label>
@@ -71,11 +72,13 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://tbirdpower3000.github.io/VR-Portal/v1/vr-engine.js"></script>
+<script src="vendor/GLTFLoader.js"></script><!-- (1.9.0: three.js r128's own model loader and skeleton copier, MIT, vendor/LICENSE-three.txt) -->
+<script src="vendor/SkeletonUtils.js"></script>
 <script>
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
-  const VERSION = '1.8.1';
+  const VERSION = '1.9.0';
   $('ver').textContent = 'v' + VERSION;
   const say = (t) => { $('status').textContent = t; };
   // the shared VR engine (the VR-Portal repository) must have loaded; without it nothing below can run
@@ -273,7 +276,55 @@
   Z.shadow = new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }); Z.shadowGeo = new THREE.PlaneGeometry(1.5, 1.2); Z.shadowGeo.rotateX(-Math.PI / 2);
   Z.heads = [Z.skin, Z.skin, Z.hair, Z.skin, Z.face, Z.hair]; /* (a block's six sides: the face is on the front, hair on the top and back) */
   const TALL = 1.78, SIZE = TALL / 2.23; /* (a zombie is the height of a person: the blocks below are laid out 2.23 high and the whole figure is brought down to size) */
-  const zombies = [], spare = [];
+  const zombies = [], spare = [], spareM = [];
+  // ---------- (1.9.0) the zombies: four animated figures from Quaternius's Zombie Apocalypse Kit (CC0) ----------
+  // (The owner: "use quaternius zombies in zombie siege".) Basic, Chubby, Ribcage and Arm, each about 5,000 to 8,000
+  // triangles with its own walk, run, flinch and fall. Loaded once while the start page is read; each zombie that
+  // comes is one of the four at random, a person's height, walking (running when it is quick), flinching when hit
+  // and falling with its own death when stopped. Until they have loaded, or if they cannot be, or with Block
+  // zombies chosen, the block figures come as before. Credits in models/CREDITS.txt.
+  const MODELS = { kinds: [], ready: false, failed: '', made: 0 }, ZKINDS = ['basic', 'chubby', 'ribcage', 'arm'], TRUNK = /^(Hips|Abdomen|Torso|Neck|Head|Shoulder\.?[LR]|UpperArm\.?[LR]|UpperLeg\.?[LR])$/; /* (the loader takes the dot out of a name: Shoulder.L is ShoulderL) */
+  Z.flashSkin = new THREE.MeshLambertMaterial({ color: 0xf4f8ee, skinning: true });
+  // What a shot is tested against: not the figure itself, which a ray meets in its resting pose, arms held straight
+  // out (a shot into the air beside a zombie hit its unseen arm), but an unseen box round its trunk as it walks: its
+  // hips, body, shoulders (where the upper arms begin), neck and head in mid-stride, with a margin for the flesh round the bones, from the sand to
+  // the top of its head. A shot must find the body, as with the block figure; a shot past a reaching hand misses.
+  Z.hitMat = new THREE.MeshBasicMaterial({ visible: false });
+  if (THREE.GLTFLoader && THREE.SkeletonUtils) {
+    const ld = new THREE.GLTFLoader();
+    Promise.all(ZKINDS.map((k) => new Promise((res, rej) => ld.load('models/zombie-' + k + '.glb', res, undefined, rej)))).then((gs) => {
+      gs.forEach((gl, n) => {
+        const sc = gl.scene, box = new THREE.Box3().setFromObject(sc), h = Math.max(0.01, box.max.y - box.min.y), clips = {};
+        let map = null; sc.traverse((o) => { if (o.isMesh && o.material && o.material.map) map = o.material.map; });
+        if (map) { map.encoding = THREE.LinearEncoding; map.needsUpdate = true; } /* (the picture's colours as they are, as every other picture in this game is drawn: marked as needing correction, they came out darker and warmer, the bone-white ribcage orange) */
+        const mat = new THREE.MeshLambertMaterial({ map, skinning: true }); /* (the game's own light, as the rest of the beach is lit) */
+        gl.animations.forEach((c) => { clips[c.name] = c; });
+        const s = (TALL / SIZE) / h, probe = THREE.SkeletonUtils.clone(sc), mx = new THREE.AnimationMixer(probe), hb = new THREE.Box3(), v = new THREE.Vector3(); /* (the walking size, from the bones in mid-stride) */
+        if (clips.Walk) { mx.clipAction(clips.Walk).play(); mx.update(clips.Walk.duration * 0.25); } probe.updateMatrixWorld(true); probe.traverse((o) => { if (o.isBone && TRUNK.test(o.name)) hb.expandByPoint(o.getWorldPosition(v)); });
+        if (hb.isEmpty()) probe.traverse((o) => { if (o.isBone) hb.expandByPoint(o.getWorldPosition(v)); });
+        const m = 0.08 * h, ms = 0.035 * h; hb.min.x -= ms; hb.max.x += ms; hb.min.z -= m; hb.max.z += m; /* (beside the shoulder joints, the flesh of the shoulder: about 6 cm; in front and behind, the body's depth) */ hb.min.y = box.min.y; hb.max.y = box.max.y;
+        const hitGeo = new THREE.BoxGeometry((hb.max.x - hb.min.x) * s, (hb.max.y - hb.min.y) * s, (hb.max.z - hb.min.z) * s); hitGeo.translate(((hb.min.x + hb.max.x) / 2) * s, ((hb.max.y - hb.min.y) / 2) * s, ((hb.min.z + hb.max.z) / 2) * s);
+        MODELS.kinds.push({ name: ZKINDS[n], scene: sc, s, minY: box.min.y, clips, mat, hitGeo, hitWide: +((hb.max.x - hb.min.x) * s * SIZE).toFixed(2) });
+      });
+      MODELS.ready = true;
+    }).catch((e) => { MODELS.failed = String((e && e.message) || e).slice(0, 120); });
+  } else MODELS.failed = 'no model loader';
+  const useModels = () => MODELS.ready && !$('blockZombies').checked;
+  function buildModel() {
+    const K = (MODELS.next && MODELS.kinds.find((k) => k.name === MODELS.next)) || MODELS.kinds[Math.floor(Math.random() * MODELS.kinds.length)], g = new THREE.Group(), /* (MODELS.next: a kind asked for by name, for the checks) */ fig = THREE.SkeletonUtils.clone(K.scene);
+    fig.scale.setScalar(K.s); fig.position.y = -K.minY * K.s; g.add(fig);
+    const meshes = []; fig.traverse((o) => { if (o.isMesh) { o.material = K.mat; o.frustumCulled = false; o.raycast = () => {}; meshes.push(o); } }); /* (never hit itself: the box below is) */
+    const hitBox = new THREE.Mesh(K.hitGeo, Z.hitMat); g.add(hitBox); /* (a moving figure's box is not its still one's: never left out) */
+    const shadow = new THREE.Mesh(Z.shadowGeo, Z.shadow); shadow.position.y = 0.03; shadow.renderOrder = 1; g.add(shadow);
+    const mixer = new THREE.AnimationMixer(fig), act = (n) => (K.clips[n] ? mixer.clipAction(K.clips[n]) : null);
+    const once = (a) => { if (a) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; } return a; };
+    const still = () => new THREE.Object3D(); /* (the block figure's arms and legs are swung by hand; these figures swing their own) */
+    g.scale.setScalar(SIZE); MODELS.made++;
+    g.userData = { model: true, kind: K.name, mixer, walk: act('Walk'), run: act('Run') || act('Walk'), flinch: once(act('HitReact')), die: once(act('Death')), body: fig, head: fig, chest: fig, arms: [still(), still()], legs: [still(), still()], shadow, parts: meshes.map((m) => [m, K.mat, Z.flashSkin]), health: 0, speed: 0, hitUntil: 0, sway: 0, out: true, kick: 0 };
+    g.traverse((o) => { if (o.isMesh && o !== shadow) o.userData.zombie = g; });
+    return g;
+  }
+  function giveBack(g) { (g.userData.model ? spareM : spare).push(g); }
   function build() {
     const g = new THREE.Group(), body = new THREE.Mesh(Z.body, Z.dark), head = new THREE.Mesh(Z.head, Z.heads), chest = new THREE.Mesh(Z.chest, Z.red);
     body.position.y = 1.26; head.position.y = 1.95; head.rotation.z = 0.12; chest.position.set(0.08, 1.2, 0.0); g.add(body, head, chest);
@@ -288,9 +339,10 @@
   }
   // a zombie appears at a given turn from straight ahead (degrees, right is positive) and distance
   function spawnAt(yawDeg, dist) {
-    const g = spare.pop() || build(), u = g.userData, a = yawDeg * D;
+    const g = useModels() ? spareM.pop() || buildModel() : spare.pop() || build(), u = g.userData, a = yawDeg * D;
     u.health = 2 + Math.floor(S.wave / 3); u.speed = 0.9 + S.wave * 0.07 + Math.random() * 0.3; /* (metres a second: a wave-1 zombie takes about twenty seconds to reach you) */ u.hitUntil = 0; u.sway = Math.random() * 6.28;
-    u.parts.forEach((q) => { q[0].material = q[1]; }); u.kick = 0; g.rotation.order = 'XYZ'; g.scale.setScalar(SIZE); /* (1.8.0: as new, after a fall) */
+    u.parts.forEach((q) => { q[0].material = q[1]; }); u.lit = false; u.kick = 0;
+    if (u.model) { u.mixer.stopAllAction(); const a2 = u.speed > 1.5 ? u.run : u.walk; if (a2) { a2.reset().play(); a2.time = Math.random() * a2.getClip().duration; a2.timeScale = Math.max(0.7, Math.min(1.6, u.speed / (a2 === u.run ? 2 : 1))); } u.going = a2; } /* (each its own pace and its own step) */ g.rotation.order = 'XYZ'; g.scale.setScalar(SIZE); /* (1.8.0: as new, after a fall) */
     g.position.set(Math.sin(a) * dist, groundAt(dist), -Math.cos(a) * dist); g.rotation.set(0, Math.atan2(-g.position.x, -g.position.z), 0); u.out = groundAt(dist) + TALL > SEA_Y; /* (out: its head is above the water) */
     scene.add(g); zombies.push(g); S.spawned++;
     return g;
@@ -298,8 +350,8 @@
   // (1.8.0) a zombie stopped does not vanish: it tips over backwards and sinks into the sand, and only then is its
   // figure given back. It is out of the fight at once (no longer aimed at, no longer coming).
   const falling = [];
-  function fall(g) { const i = zombies.indexOf(g); if (i >= 0) zombies.splice(i, 1); if (S.aimOn === g) S.aimOn = null; if (typeof guns !== 'undefined') for (let k = 0; k < 2; k++) if (guns[k].aimOn === g) guns[k].aimOn = null; g.rotation.order = 'YXZ'; falling.push({ g, t: 0, y0: g.position.y }); dust(g.position); }
-  function removeZombie(g) { const i = zombies.indexOf(g); if (i >= 0) zombies.splice(i, 1); scene.remove(g); spare.push(g); if (S.aimOn === g) S.aimOn = null; if (typeof guns !== 'undefined') for (let i = 0; i < 2; i++) if (guns[i].aimOn === g) guns[i].aimOn = null; }
+  function fall(g) { const i = zombies.indexOf(g); if (i >= 0) zombies.splice(i, 1); if (S.aimOn === g) S.aimOn = null; if (typeof guns !== 'undefined') for (let k = 0; k < 2; k++) if (guns[k].aimOn === g) guns[k].aimOn = null; g.rotation.order = 'YXZ'; falling.push({ g, t: 0, y0: g.position.y }); if (g.userData.model && g.userData.die) { const u = g.userData; u.mixer.stopAllAction(); u.die.reset().play(); } dust(g.position); }
+  function removeZombie(g) { const i = zombies.indexOf(g); if (i >= 0) zombies.splice(i, 1); scene.remove(g); giveBack(g); if (S.aimOn === g) S.aimOn = null; if (typeof guns !== 'undefined') for (let i = 0; i < 2; i++) if (guns[i].aimOn === g) guns[i].aimOn = null; }
 
   // ---------- the bits that fly off a hit: a fixed stock of them, used again and again ----------
   // (1.8.0) little cubes in the figure's own colours, tumbling, where they were smooth green balls; and a puff of sand
@@ -567,7 +619,7 @@
     if (g.userData.range) return rangeHit(g, point, now);
     const u = g.userData; u.health--; u.hitUntil = now + 120; burst(point);
     if (u.health <= 0) { S.kills++; S.down++; S.score += 100 + S.wave * 10; tone('sawtooth', 90, 40, 0.16, 0.14, g.position); fall(g); }
-    else { u.kick = 1; tone('triangle', 240, 170, 0.05, 0.08, g.position); } /* (1.8.0: a hit that does not stop it knocks it back a step) */
+    else { u.kick = 1; tone('triangle', 240, 170, 0.05, 0.08, g.position); if (u.model && u.flinch) u.flinch.reset().play(); } /* (1.9.0: an animated zombie flinches, over its walk) */ /* (1.8.0: a hit that does not stop it knocks it back a step) */
   }
   function reload() { if (S.reloadEnd || S.reserve <= 0 || S.ammo === MAG) return; S.reloadEnd = performance.now() + RELOAD_MS; tone('sine', 300, 420, 0.12, 0.06); }
   // the viewer's button, a tap, a click, Space: fire in a round; after a round, play again
@@ -625,7 +677,7 @@
   function showNote(t, ms) { pixText(note, [t]); note.visible = true; noteUntil = ms ? performance.now() + ms : Infinity; }
   function newRound() {
     while (zombies.length) removeZombie(zombies[0]); while (targets.length) dropTarget(targets[0]);
-    while (falling.length) { const f = falling.pop(); scene.remove(f.g); spare.push(f.g); } /* (1.8.0: none left falling) */
+    while (falling.length) { const f = falling.pop(); scene.remove(f.g); giveBack(f.g); } /* (1.8.0: none left falling) */
     if (effort) effort.reset();
     Object.assign(S, { rest: !!MODE.rest, forgive: !!MODE.forgive, helped: 0, steady: { pinch: 0, hit: 0, hitNow: 0, back: 0, voted: 0, sweep: 0 }, range: MODE.range, noPop: false, near: 0, away: 0, shown: 0, left: RANGE_SECS, signSince: 0, phase: 'play', wave: 1, health: 100, ammo: MAG, reserve: MODE.range ? 9999 : RESERVE, score: 0, kills: 0, shots: 0, hits: 0, reloadEnd: 0, hurtUntil: 0, aimOn: null, t0: performance.now() });
     panel.visible = false; hud.visible = true; head.recenter(); signDraw(); startWave(performance.now());
@@ -633,7 +685,7 @@
   function endRound(now) {
     S.phase = 'over'; S.endAt = now; note.visible = false; hud.visible = false; setHold(0);
     while (zombies.length) removeZombie(zombies[0]); while (targets.length) dropTarget(targets[0]);
-    while (falling.length) { const f = falling.pop(); scene.remove(f.g); spare.push(f.g); } /* (1.8.0: none left falling) */
+    while (falling.length) { const f = falling.pop(); scene.remove(f.g); giveBack(f.g); } /* (1.8.0: none left falling) */
     const cleared = S.wave - 1, all = store.get('zombieVRRounds', []), best = all.filter((r) => !!r.range === !!S.range).reduce((m, r) => Math.max(m, r.score || 0), 0), middle = S.kills ? Math.round((100 * S.near) / S.kills) : 0;
     all.push({ t: new Date().toISOString().slice(0, 16), ver: VERSION, range: !!S.range, middle: S.range ? middle : undefined, shown: S.range ? S.shown : undefined, away: S.range ? S.away : undefined, waves: cleared, score: S.score, kills: S.kills, shots: S.shots, hits: S.hits, secs: Math.round((now - S.t0) / 1000), fps: perf.ft ? Math.round(1000 / perf.ft) : 0, screen: innerWidth + 'x' + innerHeight, inside: !!VRE.host, pinch: S.pinchOn, guns: S.gunsOn, steady: S.steady, rest: S.rest ? guns.map((g) => (g.rest ? [+g.rest[0].toFixed(2), +g.rest[1].toFixed(2)] : null)) : false, forgive: S.forgive, helped: S.helped, effort: effort ? effort.get() : null, pinchRule: VRE.pinchSense ? (VRE.pinchLearnOn() ? 'learning' : 'shared') : 'own', bothPct: S.handLooks ? Math.round((100 * S.handBoth) / S.handLooks) : 0, gunShots: [guns[0].shots, guns[1].shots], hand: S.handWas, both: AKIMBO, trackGrade: TRACKS && cursors.grade ? cursors.grade().score : null, tracks: TRACKS, handedOver: TRACKS ? cursors.swaps - S.swaps0 : 0, oldHome: !!S.oldHome, apart: AKIMBO && hands.apart ? { found: hands.apart.founds - S.ap0[0], turns: hands.apart.turns - S.ap0[1], searches: hands.apart.searches - S.ap0[2] } : null, handPct: S.handLooks ? Math.round((100 * S.handFound) / S.handLooks) : 0, pinches: S.pinches });
     store.set('zombieVRRounds', all.slice(-200));
@@ -675,8 +727,8 @@
         const g = zombies[i], u = g.userData, d = Math.hypot(g.position.x, g.position.z);
         const k = Math.max(0, 1 - (u.speed * (d > SHORE ? 0.8 : 1) * dt) / d); g.position.x *= k; g.position.z *= k; g.position.y = groundAt(d * k); /* (a little slower while it wades) */
         if (!u.out && g.position.y + TALL > SEA_Y) { u.out = true; ripple(g.position.x, g.position.z); tone('sine', 180, 320, 0.18, 0.05, g.position); }
-        u.sway += dt * 5; g.rotation.z = Math.sin(u.sway) * 0.06; g.rotation.y = Math.atan2(-g.position.x, -g.position.z); u.arms[0].rotation.x = -1.2 + Math.sin(u.sway) * 0.16; u.arms[1].rotation.x = -1.2 - Math.sin(u.sway) * 0.16; u.legs[0].rotation.x = Math.sin(u.sway) * 0.4; u.legs[1].rotation.x = -Math.sin(u.sway) * 0.4;
-        const lit = now < u.hitUntil; if (lit !== u.lit) { u.lit = lit; u.parts.forEach((q) => { q[0].material = lit ? Z.flash : q[1]; }); } /* (1.8.0: the whole figure flashes white, and only changes paint when it must) */
+        u.sway += dt * 5; g.rotation.z = u.model ? 0 : Math.sin(u.sway) * 0.06; if (u.model) u.mixer.update(dt); /* (1.9.0: an animated zombie walks by its own steps) */ g.rotation.y = Math.atan2(-g.position.x, -g.position.z); u.arms[0].rotation.x = -1.2 + Math.sin(u.sway) * 0.16; u.arms[1].rotation.x = -1.2 - Math.sin(u.sway) * 0.16; u.legs[0].rotation.x = Math.sin(u.sway) * 0.4; u.legs[1].rotation.x = -Math.sin(u.sway) * 0.4;
+        const lit = now < u.hitUntil; if (lit !== u.lit) { u.lit = lit; u.parts.forEach((q) => { q[0].material = lit ? q[2] || Z.flash : q[1]; }); } /* (1.8.0: the whole figure flashes white, and only changes paint when it must) */
         g.scale.setScalar(SIZE * (1 + (lit ? 0.12 * ((u.hitUntil - now) / 120) : 0))); if (u.kick > 0) { const kd = Math.hypot(g.position.x, g.position.z), kk = Math.min(u.kick, dt * 6); g.position.x *= 1 + (0.25 * kk) / kd; g.position.z *= 1 + (0.25 * kk) / kd; u.kick -= kk; } /* (a swell, and a step back) */
         u.shadow.visible = g.position.y > SEA_Y - 0.05; /* (no shadow on the water) */
         if (d < REACH) { removeZombie(g); S.down++; S.health = Math.max(0, S.health - (12 + S.wave * 2)); S.hurtUntil = now + 260; tone('sawtooth', 70, 45, 0.22, 0.2); if (S.health <= 0) { endRound(now); break; } }
@@ -704,7 +756,9 @@
     if (seaDrift) { seaDrift.offset.x = (now * 0.00002) % 1; seaDrift.offset.y = (now * 0.000013) % 1; }
     for (let i = 0; i < rings.length; i++) { const m = rings[i]; if (!m.visible) continue; m.userData.life -= dt; m.scale.setScalar(1 + (1.1 - m.userData.life) * 2.2); m.material.opacity = 0.6 * Math.max(0, m.userData.life / 1.1); if (m.userData.life <= 0) m.visible = false; }
     for (let i = 0; i < bits.length; i++) { const m = bits[i]; if (!m.visible) continue; m.userData.life -= dt; m.userData.v.y -= 4 * dt; m.position.addScaledVector(m.userData.v, dt); m.rotation.x += dt * 9; m.rotation.y += dt * 7; if (m.userData.life <= 0) m.visible = false; }
-    for (let i = falling.length - 1; i >= 0; i--) { const f = falling[i], g = f.g; f.t += dt; const tip = Math.min(1, f.t / 0.35); g.rotation.x = -tip * tip * 1.45; g.position.y = f.y0 - Math.max(0, f.t - 0.35) * 1.6; if (f.t > 1.0) { falling.splice(i, 1); scene.remove(g); spare.push(g); } } /* (1.8.0: tips back over a third of a second, then sinks into the sand) */
+    for (let i = falling.length - 1; i >= 0; i--) { const f = falling[i], g = f.g; f.t += dt; const u = g.userData, dd = u.model && u.die ? Math.min(2.2, u.die.getClip().duration) : 0; /* (1.9.0: an animated zombie falls by its own death, then sinks) */
+      if (u.model) { u.mixer.update(dt); g.position.y = f.y0 - Math.max(0, f.t - dd) * 1.6; if (f.t > dd + 0.65) { falling.splice(i, 1); scene.remove(g); giveBack(g); } continue; }
+      const tip = Math.min(1, f.t / 0.35); g.rotation.x = -tip * tip * 1.45; g.position.y = f.y0 - Math.max(0, f.t - 0.35) * 1.6; if (f.t > 1.0) { falling.splice(i, 1); scene.remove(g); giveBack(g); } } /* (1.8.0: tips back over a third of a second, then sinks into the sand) */
     if (foamLine) foamLine.material.opacity = 0.6 + 0.25 * Math.sin(now / 900); /* (the foam breathes) */
     if (seaWater) seaWater.uniforms.uTime.value = (now / 1000) % 1000; /* (the ripples move, and the glints with them) */
     hurt.visible = now < S.hurtUntil; if (hurt.visible) hurt.material.opacity = 0.85 * ((S.hurtUntil - now) / 260);
@@ -776,7 +830,7 @@
   drawRounds();
 
   // for checks: read the state, point the head, place a zombie, fire
-  window.__zombie = { falling, MODE, targets, sign, placeTarget, RANGE_SECS, get AKIMBO() { return AKIMBO; }, get hands() { return hands; }, get handSys() { return handSys; }, TRACKS, armSide, TALL, guns, cursors, aimedGun, aimedAlong, aimedExact, forgiven, effort, restKept, pin, pinchFeed, groundAt, SEA_Y, ISLE, SHORE, rings, clearField() { while (zombies.length) removeZombie(zombies[0]); while (falling.length) { const f = falling.pop(); scene.remove(f.g); spare.push(f.g); } }, VERSION, S, STEREO, camera, lens, perf, snd, zombies, hud, note, panel, cross, holdRing, ARC, REACH, MAG, spawnAt, fire, press, reload, aimed, newRound, look(rightDeg, upDeg) { head.test.look(-rightDeg, upDeg); } /* (degrees to the right of straight ahead, and above level: the same way round as spawnAt) */ };
+  window.__zombie = { MODELS, zombies, damage, falling, MODE, targets, sign, placeTarget, RANGE_SECS, get AKIMBO() { return AKIMBO; }, get hands() { return hands; }, get handSys() { return handSys; }, TRACKS, armSide, TALL, guns, cursors, aimedGun, aimedAlong, aimedExact, forgiven, effort, restKept, pin, pinchFeed, groundAt, SEA_Y, ISLE, SHORE, rings, clearField() { while (zombies.length) removeZombie(zombies[0]); while (falling.length) { const f = falling.pop(); scene.remove(f.g); giveBack(f.g); } }, VERSION, S, STEREO, camera, lens, perf, snd, zombies, hud, note, panel, cross, holdRing, ARC, REACH, MAG, spawnAt, fire, press, reload, aimed, newRound, look(rightDeg, upDeg) { head.test.look(-rightDeg, upDeg); } /* (degrees to the right of straight ahead, and above level: the same way round as spawnAt) */ };
 })();
 </script>
 </body>

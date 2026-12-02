@@ -1,0 +1,6 @@
+Zombie models: Zombie_Basic, Zombie_Chubby, Zombie_Ribcage and Zombie_Arm from the
+"Zombie Apocalypse Kit" by Quaternius (https://quaternius.com/packs/zombieapocalypsekit.html),
+released under CC0 1.0 Universal (public domain): https://creativecommons.org/publicdomain/zero/1.0/
+The glTF files were packed into binary glTF (.glb) for the web; the models, textures and
+animations are otherwise unchanged. The kit's own licence file is LICENSE-Quaternius.txt
+(its heading names another pack of the author's; its licence, CC0, is the same).
