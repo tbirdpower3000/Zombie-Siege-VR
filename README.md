@@ -11,7 +11,7 @@ Nothing to install and no account. The game is built on the shared [VR Portal en
 without leaving the viewer. The camera is used only to find your hands, on the phone, and only if you leave "Use
 your hands" on.
 
-> **Status:** version 1.9.0. Checked in a desktop browser; not yet confirmed on a phone in a viewer.
+> **Status:** version 1.9.1. Checked in a desktop browser; not yet confirmed on a phone in a viewer.
 
 ## Play
 
@@ -39,6 +39,7 @@ the phone sideways and put it in the viewer.
 
 ## Versions
 
+- **1.9.1** (2 Dec 2026): a check of the steady shot made steady on slower machines; nothing in the game changed.
 - **1.9.0** (2 Dec 2026): animated zombies. The zombies are now four animated figures from the Zombie Apocalypse Kit
   by Quaternius (CC0): a green walker, a stout blue one, a walking ribcage and a large one with a long arm. Each walks
   by its own animation (running when it is quick), flinches when hit and falls by its own death before sinking into
