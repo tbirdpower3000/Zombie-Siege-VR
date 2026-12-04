@@ -78,7 +78,7 @@
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
-  const VERSION = '1.9.2';
+  const VERSION = '1.9.3';
   $('ver').textContent = 'v' + VERSION;
   const say = (t) => { $('status').textContent = t; };
   // the shared VR engine (the VR-Portal repository) must have loaded; without it nothing below can run
@@ -393,11 +393,11 @@
   // as the rule written here before did; an older copy of the engine, still held by the phone, gets that rule.
   // past: the gap of each recent sighting, so a steady shot can find when the fingers began to close (onsetOf).
   function pinchPast(p, now) { if (!p.past) { p.past = pinPast(); p.pastAt = 0; } const s = p.past[p.pastAt]; s.t = now; s.r = p.ratio; p.pastAt = (p.pastAt + 1) % PINCH_PAST; }
-  // when the fingers began to close: the latest sighting, in the last 300 ms, whose gap was within 0.03 of the widest
-  function onsetOf(p, now) { let top = -1, at = 0; if (!p.past) return 0; for (const s of p.past) if (now - s.t <= 300 && s.r > top) top = s.r; for (const s of p.past) if (now - s.t <= 300 && s.r >= top - 0.03 && s.t > at) at = s.t; return at; }
+  // when the fingers began to close: the latest sighting, in the last 450 ms (300 until 1.9.3: with looks 100 ms apart the open hand fell out of it), whose gap was within 0.03 of the widest
+  function onsetOf(p, now) { let top = -1, at = 0; if (!p.past) return 0; for (const s of p.past) if (now - s.t <= 450 && s.r > top) top = s.r; for (const s of p.past) if (now - s.t <= 450 && s.r >= top - 0.03 && s.t > at) at = s.t; return at; }
   function pinchFeed(pts, p) {
     p = p || pin;
-    const now = performance.now();
+    const now = lookNow || performance.now(); /* (1.9.3: the look's own time, the same clock as the gun's history; the time after the hand finder has run was later by the look's cost, and on a slow phone that made a knocked pinch read as a sweep: found by the QC bot) */
     if (p.s === undefined) p.s = VRE.pinchSense ? VRE.pinchSense({ side: p.side || 'main', coast: 0 }) : null;
     if (p.s) {
       if (!p.on && p.s.pinching) p.s.reset(); /* (the game let go of this pinch itself: a gun put away, a round begun) */
@@ -443,7 +443,7 @@
   // spoil it), and a pinch fires along the aim as it was just before the fingers began to close. If that line misses,
   // the target the gun was on for most of that time takes the shot. A sweep (the gun already moving before the fingers
   // closed: over 1.5 degrees in the 150 ms before, about 10 degrees a second) fires where it points now, as before. Nothing is made for each picture: the history's slots are made once.
-  const AIM_PAST = 36, STEADY_BACK = 30, STEADY_MAX = 400, STEADY_PRE = 150, STEADY_STILL = Math.cos(1.5 * Math.PI / 180), STEADY_SWEEP = Math.cos(8 * Math.PI / 180); /* (a knock starts from a still gun: moved under 1.5 degrees in the 150 ms before the fingers closed, and under 8 since) */
+  const AIM_PAST = 60, STEADY_BACK = 30, STEADY_MAX = 650, /* (1.9.3: 36 and 400 until then; with looks 55 ms long, as on a slow phone, a pinch is counted about 400 ms after the fingers begin to close, so the history must reach further back) */ STEADY_PRE = 150, STEADY_STILL = Math.cos(1.5 * Math.PI / 180), STEADY_SWEEP = Math.cos(8 * Math.PI / 180); /* (a knock starts from a still gun: moved under 1.5 degrees in the 150 ms before the fingers closed, and under 8 since) */
   function makeGun(side) {
     const g = new THREE.Group(), barrel = new THREE.Mesh(gunShape.barrel, gunPaint.metal), grip = new THREE.Mesh(gunShape.grip, gunPaint.grip), sight = new THREE.Mesh(gunShape.sight, gunPaint.metal), flash = new THREE.Mesh(gunShape.flash, gunPaint.flash);
     barrel.position.set(0, 0, -0.05); grip.position.set(0, -0.058, 0.02); grip.rotation.x = 0.28; sight.position.set(0, 0.027, -0.135); flash.position.set(0, 0, -0.17); flash.visible = false; flash.renderOrder = 42;
@@ -507,7 +507,7 @@
     }
     return any;
   }
-  let lastVT = -1, skipLook = false, lastAt = null;
+  let lastVT = -1, skipLook = false, lastAt = null, lookNow = 0; /* (lookNow, 1.9.3: the time of the picture being looked at, for the pinch and the steady shot) */
   const apKnown = [], apAll = [], apWorlds = [], apHanded = [];
   // the lean of the arm behind a gun, from one sighting of its hand's points
   function armLean(gun, h) { const k = gun.hand ? 0.35 : 1, cs = Math.cos(S.rz), sn = Math.sin(S.rz), ax = h[0].x - h[9].x, ay = (h[0].y - h[9].y) / (vid.videoWidth && vid.videoHeight ? vid.videoWidth / vid.videoHeight : 16 / 9); /* (wrist against knuckle, in the picture, turned with it when the phone's rotation is locked) */
@@ -516,6 +516,7 @@
     if (!S.pinchOn || !hands.lm || vid.readyState < 2 || vid.currentTime === lastVT) return; /* (never the same picture twice: the hand finder refuses everything after a repeated time) */
     if (skipLook) { skipLook = false; return; } /* (a slow phone looks for the hand on every other picture) */
     lastVT = vid.currentTime;
+    lookNow = now; /* (1.9.3: this look's time: the pinch and the steady shot go by it, as the gun's history does) */
     const t0 = performance.now(); let res = null;
     if (AKIMBO && hands.lookApart) { // (1.3.1) both hands, wherever they are: the engine keeps a place for each and looks at them in turn. Until now only the part of the picture round the first hand was looked at, so a second hand held apart was never found.
       let r = null; try { r = hands.lookApart(now, now, false); handSys.fails = 0; } catch (e) { if (++handSys.fails >= 20 && hands.handSwap) hands.handSwap(e); return; }
@@ -590,7 +591,7 @@
     S.ammo--; S.shots++;
     if (gun) { gun.shots++; gun.flashUntil = now + 90; gun.kick = 1; gun.mat.color.setHex(0xffc45d); } else { flashUntil = now + 90; crossMat.color.setHex(0xffc45d); }
     tone('square', gun ? (gun.side === 'L' ? 140 : 165) : 150, 60, 0.07, 0.12);
-    const a = gun ? (how === 'pinch' ? steadyAim(gun, now) : aimedGun(gun)) : aimed();
+    const a = gun ? (how === 'pinch' ? steadyAim(gun, lookNow || now) : aimedGun(gun)) : aimed();
     if (a) { S.hits++; if (a.helped) S.helped++; damage(a.zombie, a.point, now); }
     if (S.ammo <= 0) reload();
     return !!a;
